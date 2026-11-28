@@ -7,6 +7,8 @@ Turn one PHP script into an internal tool with a web page. You write no HTML, no
 
 The website, [script-ui.runio.dev](https://script-ui.runio.dev), has tutorials, the tools of the demo with pictures, and diagrams of how it works.
 
+The whole library on one page, for a quick look or for an AI assistant that writes a tool: [`docs/on-one-page.md`](docs/on-one-page.md).
+
 > This is an early version, built to try the idea. Until version 1.0 a new version may change how a function is called. The [changelog](CHANGELOG.md) says what changed.
 
 ```php

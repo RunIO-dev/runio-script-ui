@@ -1,4 +1,19 @@
 {
+  "$schema": "https://context7.com/schema/context7.json",
   "url": "https://context7.com/runio-dev/runio-script-ui",
-  "public_key": "pk_BxbUkdX3eVVJ5ANQpReJP"
+  "public_key": "pk_BxbUkdX3eVVJ5ANQpReJP",
+  "projectTitle": "Script UI",
+  "description": "runio/script-ui turns one PHP script into an internal tool with a web page. The script calls functions such as text(), table() and button() from top to bottom, and it runs again on every interaction.",
+  "excludeFolders": [
+    "e2e",
+    "site/README.md",
+    "site/reference/on-one-page.md"
+  ],
+  "rules": [
+    "A tool is one PHP script. It calls functions such as text(), table() and button() from top to bottom, the library draws the page, and the script runs again from the top on every interaction.",
+    "The whole library is on one page: docs/on-one-page.md in the package. It has the rules and every function with its arguments. A function that is not on that page does not exist.",
+    "Import the functions that a tool uses: use function Runio\\ScriptUi\\{title, text, table, button}; A call without the import ends in \"Call to undefined function\".",
+    "An input returns its value, and button() returns true only in the run that its click started. Work that changes data stands inside if (button(...)).",
+    "A tool has no HTML, no echo, no route and no form handling of its own, and it never reads $_GET, $_POST or $_SESSION."
+  ]
 }

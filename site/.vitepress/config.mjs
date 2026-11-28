@@ -13,13 +13,14 @@ export const address = 'https://script-ui.runio.dev';
 const pages = { 'CHANGELOG.md': '/changelog', 'ROADMAP.md': '/roadmap', 'docs/on-one-page.md': '/reference/on-one-page' };
 const files = /^(?:examples|e2e|src|resources|tests|bin|site|docs)\/|^(?:README|LICENSE)(?:\.md)?(?:#|$)/;
 function fromRepository(href) {
-    // docs/on-one-page.md lies one folder down, so its links start with "../".
-    const path = href.replace(/^\.\.\//, '');
+    // docs/on-one-page.md lies one folder down, so its links start with "../". A link may name
+    // a heading of the file: that part goes along to wherever the file is.
+    const [path, anchor = ''] = href.replace(/^\.\.\//, '').split(/(?=#)/);
     if (pages[path] !== undefined) {
-        return { page: pages[path] };
+        return { page: pages[path], anchor };
     }
 
-    return files.test(path) ? { file: repository + '/blob/main/' + path } : null;
+    return files.test(path) ? { file: repository + '/blob/main/' + path + anchor } : null;
 }
 
 // Every file that the plugin for AI assistants wrote into the build: the pages as markdown, and the two lists.
@@ -77,7 +78,7 @@ export default defineConfig({
                     for (const child of token.children ?? []) {
                         const target = child.type === 'link_open' ? fromRepository(child.attrGet('href') ?? '') : null;
                         if (target) {
-                            child.attrSet('href', target.page ?? target.file);
+                            child.attrSet('href', target.page ? target.page + target.anchor : target.file);
                         }
                     }
                 }
@@ -92,7 +93,7 @@ export default defineConfig({
             const [path, anchor = ''] = target.split(/(?=#)/);
             const known = fromRepository(target);
             if (known) {
-                return known.file ?? address + known.page + '.md';
+                return known.file ?? address + known.page + '.md' + known.anchor;
             }
             if (!path.startsWith('/')) {
                 return target;
@@ -105,10 +106,11 @@ export default defineConfig({
 
         for (const file of forAssistants(outDir)) {
             const text = readFileSync(file, 'utf8');
-            // Code stays as it is: what stands between two fences is every second part.
+            // Code stays as it is: what stands between two fences is every second part. A link is
+            // written as markdown, or as HTML where a page needs an attribute that markdown has not.
             const turned = text.split(/^(```[\s\S]*?^```)$/m).map((part, i) => (i % 2 === 1
                 ? part
-                : part.replace(/(\]\()([^)\s]+)/g, (all, open, target) => open + full(target)))).join('');
+                : part.replace(/(\]\(|href=")([^)"\s]+)/g, (all, open, target) => open + full(target)))).join('');
             if (turned !== text) {
                 writeFileSync(file, turned);
             }

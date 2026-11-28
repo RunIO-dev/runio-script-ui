@@ -153,7 +153,8 @@ for (const file of forAssistants) {
     const name = relative(dist, file).replaceAll('\\', '/');
     // Code is not followed: what stands between two fences is every second part.
     const prose = read(file).split(/^(```[\s\S]*?^```)$/m).filter((part, i) => i % 2 === 0).join('');
-    for (const [, target] of prose.matchAll(/\]\(([^)\s]+)/g)) {
+    // A link is written as markdown, or as HTML.
+    for (const [, target] of prose.matchAll(/(?:\]\(|href=")([^)"\s]+)/g)) {
         if (target.startsWith('#')) continue;
         if (!/^(?:https?:\/\/|mailto:)/.test(target)) {
             problems.push(`${name}: the link to ${target} is no full address, and an assistant cannot follow it`);

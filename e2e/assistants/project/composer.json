@@ -1,0 +1,10 @@
+{
+    "name": "example/hotel-tools",
+    "description": "The internal tools of a small hotel.",
+    "type": "project",
+    "license": "proprietary",
+    "require": {
+        "php": ">=8.2",
+        "runio/script-ui": "*"
+    }
+}

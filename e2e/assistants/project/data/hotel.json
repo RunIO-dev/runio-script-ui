@@ -1,0 +1,208 @@
+{
+    "guests": [
+        {
+            "name": "Lena Maurer",
+            "email": "lena.maurer@example.com",
+            "phone": "+49 30 5550 101",
+            "country": "DE",
+            "notes": "Prefers a quiet room on the upper floor."
+        },
+        {
+            "name": "Omar Haddad",
+            "email": "omar.haddad@example.com",
+            "phone": "+962 6 5550 102",
+            "country": "JO",
+            "notes": "Arrives late. Keep the key at the desk."
+        },
+        {
+            "name": "Sofia Rossi",
+            "email": "sofia.rossi@example.com",
+            "phone": "+39 06 5550 103",
+            "country": "IT",
+            "notes": "Allergic to feathers."
+        },
+        {
+            "name": "Jonas Berg",
+            "email": "jonas.berg@example.com",
+            "phone": "+46 8 5550 104",
+            "country": "SE",
+            "notes": ""
+        },
+        {
+            "name": "Aiko Tanaka",
+            "email": "aiko.tanaka@example.com",
+            "phone": "+81 3 5550 105",
+            "country": "JP",
+            "notes": "Travels with a small dog."
+        }
+    ],
+    "bookings": [
+        {
+            "id": 101,
+            "guest": "Lena Maurer",
+            "email": "lena.maurer@example.com",
+            "room": "Room 12",
+            "nights": 2,
+            "total": 240.0,
+            "status": "booked",
+            "arrival": "2026-12-01"
+        },
+        {
+            "id": 102,
+            "guest": "Lena Maurer",
+            "email": "lena.maurer@example.com",
+            "room": "Room 12",
+            "nights": 3,
+            "total": 360.0,
+            "status": "booked",
+            "arrival": "2026-12-10"
+        },
+        {
+            "id": 103,
+            "guest": "Lena Maurer",
+            "email": "lena.maurer@example.com",
+            "room": "Room 7",
+            "nights": 1,
+            "total": 95.0,
+            "status": "booked",
+            "arrival": "2026-12-20"
+        },
+        {
+            "id": 104,
+            "guest": "Lena Maurer",
+            "email": "lena.maurer@example.com",
+            "room": "Room 7",
+            "nights": 2,
+            "total": 190.0,
+            "status": "cancelled",
+            "arrival": "2026-11-05"
+        },
+        {
+            "id": 105,
+            "guest": "Omar Haddad",
+            "email": "omar.haddad@example.com",
+            "room": "Room 3",
+            "nights": 4,
+            "total": 520.0,
+            "status": "checked_in",
+            "arrival": "2026-11-27"
+        },
+        {
+            "id": 106,
+            "guest": "Omar Haddad",
+            "email": "omar.haddad@example.com",
+            "room": "Room 3",
+            "nights": 1,
+            "total": 130.0,
+            "status": "booked",
+            "arrival": "2026-12-15"
+        },
+        {
+            "id": 107,
+            "guest": "Sofia Rossi",
+            "email": "sofia.rossi@example.com",
+            "room": "Room 21",
+            "nights": 5,
+            "total": 875.0,
+            "status": "checked_in",
+            "arrival": "2026-11-26"
+        },
+        {
+            "id": 108,
+            "guest": "Sofia Rossi",
+            "email": "sofia.rossi@example.com",
+            "room": "Room 21",
+            "nights": 2,
+            "total": 350.0,
+            "status": "cancelled",
+            "arrival": "2026-11-10"
+        },
+        {
+            "id": 109,
+            "guest": "Jonas Berg",
+            "email": "jonas.berg@example.com",
+            "room": "Room 5",
+            "nights": 1,
+            "total": 110.0,
+            "status": "booked",
+            "arrival": "2026-12-03"
+        },
+        {
+            "id": 110,
+            "guest": "Jonas Berg",
+            "email": "jonas.berg@example.com",
+            "room": "Room 5",
+            "nights": 2,
+            "total": 220.0,
+            "status": "checked_in",
+            "arrival": "2026-11-28"
+        },
+        {
+            "id": 111,
+            "guest": "Aiko Tanaka",
+            "email": "aiko.tanaka@example.com",
+            "room": "Room 14",
+            "nights": 3,
+            "total": 420.0,
+            "status": "booked",
+            "arrival": "2026-12-05"
+        },
+        {
+            "id": 112,
+            "guest": "Aiko Tanaka",
+            "email": "aiko.tanaka@example.com",
+            "room": "Room 14",
+            "nights": 7,
+            "total": 980.0,
+            "status": "booked",
+            "arrival": "2026-12-24"
+        }
+    ],
+    "bookings_per_day": [
+        {
+            "day": "2026-11-22",
+            "bookings": 1
+        },
+        {
+            "day": "2026-11-23",
+            "bookings": 3
+        },
+        {
+            "day": "2026-11-24",
+            "bookings": 0
+        },
+        {
+            "day": "2026-11-25",
+            "bookings": 2
+        },
+        {
+            "day": "2026-11-26",
+            "bookings": 4
+        },
+        {
+            "day": "2026-11-27",
+            "bookings": 1
+        },
+        {
+            "day": "2026-11-28",
+            "bookings": 1
+        }
+    ],
+    "vouchers": [
+        {
+            "code": "WINTER26",
+            "nights": 2
+        }
+    ],
+    "notices": [
+        {
+            "posted_at": "2026-11-27 09:00",
+            "urgency": "normal",
+            "floors": [
+                "Ground floor"
+            ],
+            "message": "The lift is checked on Monday morning."
+        }
+    ],
+    "cleaning_plan": null
+}

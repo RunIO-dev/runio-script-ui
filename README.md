@@ -485,6 +485,8 @@ Both were tried with a fresh application: Laravel 13 with Boost 2.10, and Symfon
 
 **Read what it wrote.** A tool is short, so that takes a minute. Look at three things: that data changes only inside `if (button(...))`, that a button asks first when its work cannot be undone, and who may open the tool (`allow:`).
 
+**How much the page helps was tried**, with ten small tasks and two models. [`e2e/assistants/README.md`](e2e/assistants/README.md) has the tasks, the checks and the counts.
+
 <!-- #endregion assistants -->
 
 ## Use it in your application
@@ -735,6 +737,15 @@ npx playwright test -c frameworks
 ```
 
 `LARAVEL='^12.0' SYMFONY='7.4.*' node frameworks/setup.mjs` chooses other versions. The two servers use the ports 8781 and 8782.
+
+The trial with AI assistants has checks of its own: one for each of its ten tasks. Run like this, they look at the ten hand-written tools in `e2e/assistants/solutions`, which shows that every check can be met. Their server uses the port 8785:
+
+```bash
+cd e2e
+npx playwright test -c assistants
+```
+
+[`e2e/assistants/README.md`](e2e/assistants/README.md) says what the trial is, and how to run it with an assistant.
 
 The website reads parts of this file, the doc comments of `src/functions.php` and the example tools in, so a change to one of them can break a page. Its build finds that out. It needs Node.js only:
 

@@ -106,6 +106,13 @@ jobs:
         working-directory: e2e
         run: npx playwright test
 
+      # The trial with AI assistants counts the tools that pass these checks. Here they look at
+      # the hand-written tools in e2e/assistants/solutions: a check that no tool can pass
+      # would make every count of the trial too low.
+      - name: Run the checks of the trial with AI assistants
+        working-directory: e2e
+        run: npx playwright test -c assistants
+
       # The first page of the website has two pictures that a visitor can use. They are
       # simulations, so they are used here in a browser, and what the picture of one click says
       # is compared with the real site/samples/hello.php, run by the library.

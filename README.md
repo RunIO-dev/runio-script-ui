@@ -477,9 +477,9 @@ The scripts in `tools/` are internal tools made with runio/script-ui. Before you
 
 Then ask for a tool as you would ask a colleague: "Write a tool that finds the orders of a customer and refunds the ticked ones."
 
-**Laravel Boost** brings the same lines to the assistant by itself. The package has them in `resources/boost/guidelines/core.blade.php`, and `php artisan boost:install` lists `runio/script-ui` among the third-party guidelines. Tick it, and Boost writes the lines into the instruction file of your assistant.
+**Laravel Boost** tells the assistant the same by itself. The package has lines for it in `resources/boost/guidelines/core.blade.php`: they point at the page too, and they add the rules that matter most. `php artisan boost:install` lists `runio/script-ui` among the third-party guidelines. Tick it, and Boost writes the lines into the instruction file of your assistant.
 
-**Symfony AI Mate** asks nothing. The `composer.json` of the package names the lines under `extra.ai-mate`, and `vendor/bin/mate discover` writes them into `mate/AGENT_INSTRUCTIONS.md`.
+**Symfony AI Mate** asks nothing. The `composer.json` of the package names the same text under `extra.ai-mate`, and `vendor/bin/mate discover` writes it into `mate/AGENT_INSTRUCTIONS.md`.
 
 Both were tried with a fresh application: Laravel 13 with Boost 2.10, and Symfony 8.1 with AI Mate 0.15.
 

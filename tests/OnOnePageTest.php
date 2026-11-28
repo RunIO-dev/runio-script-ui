@@ -12,7 +12,8 @@ use Runio\ScriptUi\Upload;
  * docs/on-one-page.md is what an AI assistant reads before it writes a tool, and what a person
  * reads who wants the whole library at a glance. An assistant copies from it. So the page must
  * not say anything that the code does not do, and these tests hold it against the code: every
- * function with the signature it has today, no function that is not there, and examples that run.
+ * function with the signature it has today, no function that is not there, and examples that run:
+ * the two whole tools, and every short example as a part of a tool.
  */
 final class OnOnePageTest extends ToolTestCase
 {
@@ -213,6 +214,127 @@ final class OnOnePageTest extends ToolTestCase
         $after = $this->get($tool);
         self::assertSame(['Refunded 2 orders.'], $this->texts($after, '//*[contains(@class,"sui-success")]'));
         self::assertSame(1, $this->hits($after, '//table//tbody/tr'));
+    }
+
+    // ------------------------------------------------------------------ the short examples run
+
+    /** @return array<string,array{string}> every example that is a part of a tool, by its first line */
+    public static function shortExamples(): array
+    {
+        $cases = [];
+        foreach (self::blocks(self::page()) as $block) {
+            // Not a list of signatures, not a whole tool, and not the script that serves the tools.
+            if (self::isListOfSignatures($block) || str_starts_with($block, '<?php') || str_contains($block, 'serve(')) {
+                continue;
+            }
+            $cases[trim((string) strtok($block, "\n"))] = [$block];
+        }
+
+        return $cases;
+    }
+
+    #[DataProvider('shortExamples')]
+    public function testAShortExampleDrawsItsPageWithoutAnError(string $block): void
+    {
+        $page = $this->get($this->partOfATool($block, [
+            'shop' => self::shop(),
+            'orders' => self::someOrders(),
+            'revenue' => 1234.5,
+            'perDay' => [['day' => 'Mon', 'revenue' => 10.0], ['day' => 'Tue', 'revenue' => 30.0]],
+        ]));
+
+        self::assertSame(200, $page->status, 'an example of ' . self::PAGE . ' ends in an error');
+    }
+
+    public function testTheExampleOfFieldErrorsTurnsAWrongCouponDownAndTakesARightOne(): void
+    {
+        $shop = self::shop();
+        $tool = $this->partOfATool(self::shortExample("field_error('Code'"), ['shop' => $shop]);
+
+        $wrong = $this->post($tool, ['code' => 'no', 'percent' => '', '_click' => 'create-coupon']);
+        self::assertSame(200, $wrong->status);
+        $notes = implode(' ', $this->texts($wrong, '//*[contains(@class,"sui-field-error")]'));
+        self::assertStringContainsString('Use 4 to 10 capital letters or digits.', $notes);
+        self::assertStringContainsString('Enter a percent from 1 to 50.', $notes);
+        self::assertSame([], $this->texts($wrong, '//*[contains(@class,"sui-success")]'));
+        self::assertSame([], $shop->coupons, 'valid() keeps the work back');
+
+        $right = $this->post($tool, ['code' => 'SPRING', 'percent' => '20', '_click' => 'create-coupon']);
+        self::assertSame(200, $right->status);
+        self::assertSame(['Coupon SPRING created.'], $this->texts($right, '//*[contains(@class,"sui-success")]'));
+        self::assertSame(0, $this->hits($right, '//*[contains(@class,"sui-field-error")]'));
+        self::assertEquals([['SPRING', 20]], $shop->coupons);
+    }
+
+    public function testTheExampleOfFilesShowsAnUploadImportsItOnceAndOffersADownload(): void
+    {
+        $shop = self::shop();
+        $tool = $this->partOfATool(self::shortExample('file_input('), ['shop' => $shop]);
+
+        // No file yet: nothing to import, and the download is there.
+        $empty = $this->get($tool);
+        self::assertSame(0, $this->hits($empty, '//table'));
+        self::assertSame(1, $this->hits($empty, '//button[@value="export-all"]'));
+
+        $shown = $this->post($tool, files: ['orders-as-csv' => $this->arrived('orders.csv', "id,total\n7,12.50\n8,3.00\n")]);
+        self::assertSame(200, $shown->status);
+        self::assertSame(2, $this->hits($shown, '//table//tbody/tr'));
+        self::assertSame(1, $this->hits($shown, '//button[@value="import-2-orders"]'));
+        self::assertSame([], $shop->imported, 'nothing is imported before the click');
+
+        $this->post($tool, ['_click' => 'import-2-orders'] + $this->form($shown));
+        self::assertCount(1, $shop->imported);
+        self::assertSame(['7', '8'], array_column($shop->imported[0], 'id'), 'every cell is text, under the name of its column');
+
+        // forget() took the file away, and rerun() loaded the page again: there is nothing left to import twice.
+        $after = $this->get($tool);
+        self::assertSame(['Imported 2 orders.'], $this->texts($after, '//*[contains(@class,"sui-success")]'));
+        self::assertSame(0, $this->hits($after, '//table'));
+        self::assertSame(0, $this->hits($after, '//button[@value="import-2-orders"]'));
+    }
+
+    public function testTheExampleOfLayoutDrawsTwoMetricsAnExpanderAndTwoTabs(): void
+    {
+        $page = $this->get($this->partOfATool(self::shortExample('columns('), [
+            'orders' => self::someOrders(),
+            'revenue' => 1234.5,
+            'perDay' => [['day' => 'Mon', 'revenue' => 10.0], ['day' => 'Tue', 'revenue' => 30.0]],
+        ]));
+
+        self::assertSame(['Orders', 'Revenue'], $this->texts($page, '//*[contains(@class,"sui-metric-label")]'));
+        self::assertSame(1, $this->hits($page, '//details[contains(@class,"sui-expander")]//input[@name="limit"]'), 'the number field is inside the expander');
+        self::assertSame(['Orders', 'Per day'], $this->texts($page, '//*[@role="tab"]'));
+        self::assertSame(10, $this->hits($page, '(//*[@role="tabpanel"])[1]//table//tbody/tr'), 'pageSize: 10 shows ten of the twelve orders');
+        self::assertSame(1, $this->hits($page, '(//*[@role="tabpanel"])[2]//figure[contains(@class,"sui-chart")]'));
+    }
+
+    public function testTheExampleOfALongTaskStartsItAndThenFollowsItWithABar(): void
+    {
+        $shop = self::shop();
+        $tool = $this->partOfATool(self::shortExample('latestExport()'), ['shop' => $shop]);
+
+        $idle = $this->get($tool);
+        self::assertSame(1, $this->hits($idle, '//button[@value="start-the-export"]'));
+        self::assertSame(0, $this->hits($idle, '//progress'));
+
+        $this->post($tool, ['_click' => 'start-the-export']);
+        self::assertSame(1, $shop->exportsStarted);
+
+        // The worker is at it: a bar in place of the button, and a page that asks again by itself.
+        $shop->export = ['done' => 1200, 'total' => 3000];
+        $running = $this->get($tool);
+        self::assertSame(200, $running->status);
+        self::assertSame('1200', $this->attr($running, '//progress', 'value'));
+        self::assertSame('3000', $this->attr($running, '//progress', 'max'));
+        self::assertSame(['1200 of 3000 orders'], $this->texts($running, '//*[contains(@class,"sui-progress-text")]'));
+        self::assertSame('2', $this->attr($running, '//p[contains(@class,"sui-refresh")]', 'data-sui-refresh'));
+        self::assertSame(0, $this->hits($running, '//button[@value="start-the-export"]'));
+
+        // Done: the button is back, and the page stands still.
+        $shop->export = ['done' => 3000, 'total' => 3000];
+        $done = $this->get($tool);
+        self::assertSame(1, $this->hits($done, '//button[@value="start-the-export"]'));
+        self::assertSame(0, $this->hits($done, '//p[contains(@class,"sui-refresh")]'));
     }
 
     // ------------------------------------------------------------------ the page reaches its reader
@@ -428,5 +550,88 @@ final class OnOnePageTest extends ToolTestCase
         }
 
         self::fail(self::PAGE . ' has no whole tool with the line "' . $line . '".');
+    }
+
+    /** The short example that holds this piece of code. */
+    private static function shortExample(string $piece): string
+    {
+        foreach (self::shortExamples() as [$block]) {
+            if (str_contains($block, $piece)) {
+                return $block;
+            }
+        }
+
+        self::fail(self::PAGE . ' has no short example with "' . $piece . '".');
+    }
+
+    /**
+     * A short example of the page as a tool: the lines as they stand there, under the imports
+     * that a tool begins with.
+     *
+     * @param array<string,mixed> $variables what the application hands to its tools
+     */
+    private function partOfATool(string $block, array $variables): \Closure
+    {
+        $file = sys_get_temp_dir() . '/script-ui-page-' . bin2hex(random_bytes(6)) . '.php';
+        file_put_contents($file, "<?php\n\nuse function Runio\\ScriptUi\\{" . implode(', ', array_keys(self::signatures())) . "};\n\n" . $block);
+        $this->written[] = $file;
+
+        return static function () use ($file, $variables): void {
+            extract($variables);
+
+            require $file;
+        };
+    }
+
+    /** A stand-in for the code of an application, with the methods that the short examples call. */
+    private static function shop(): object
+    {
+        return new class {
+            /** @var list<array{string, int|float|null}> */
+            public array $coupons = [];
+
+            /** @var list<list<array<string,string>>> */
+            public array $imported = [];
+
+            /** @var array{done: int, total: int}|null */
+            public ?array $export = null;
+
+            public int $exportsStarted = 0;
+
+            // It takes what it is given, so a test sees a coupon that should not have been added.
+            public function addCoupon(string $code, int|float|null $percent): void
+            {
+                $this->coupons[] = [$code, $percent];
+            }
+
+            /** @param iterable<array<string,string>> $rows */
+            public function import(iterable $rows): void
+            {
+                $this->imported[] = [...$rows];
+            }
+
+            /** @return list<array{id: int, total: float}> */
+            public function allOrders(): array
+            {
+                return [['id' => 1, 'total' => 9.5]];
+            }
+
+            /** @return array{done: int, total: int}|null */
+            public function latestExport(): ?array
+            {
+                return $this->export;
+            }
+
+            public function startExport(): void
+            {
+                ++$this->exportsStarted;
+            }
+        };
+    }
+
+    /** @return list<array{id: int, total: float}> twelve orders: more than one page of ten */
+    private static function someOrders(): array
+    {
+        return array_map(static fn (int $n): array => ['id' => 1000 + $n, 'total' => $n * 2.5], range(1, 12));
     }
 }

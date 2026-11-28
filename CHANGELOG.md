@@ -6,8 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Added
-- `docs/on-one-page.md`: the model, the rules, every function with its arguments and one whole tool, on one page. It ships with the package, for a person who wants the library at a glance and for an AI assistant that is asked to write a tool. The tests hold the page against the code: every function as `src/functions.php` has it, no function that is not there, and examples that run.
-- An assistant is told that the page is there. The README has the lines for `AGENTS.md` or `CLAUDE.md`. Laravel Boost offers the same lines with `php artisan boost:install` (they are in `resources/boost/guidelines/core.blade.php`), and Symfony AI Mate writes them into `mate/AGENT_INSTRUCTIONS.md` (`extra.ai-mate` in `composer.json` names them). Tried with Boost 2.10 and AI Mate 0.15.
+- `docs/on-one-page.md`: the model, the rules, every function with its arguments and one whole tool, on one page. It ships with the package, for a person who wants the library at a glance and for an AI assistant that is asked to write a tool. The tests hold the page against the code: every function as `src/functions.php` has it, no function that is not there, and every example run as a tool.
+- An assistant is told that the page is there. The README has the lines for `AGENTS.md` or `CLAUDE.md`. Laravel Boost offers a few lines more with `php artisan boost:install` (they are in `resources/boost/guidelines/core.blade.php`), and Symfony AI Mate writes the same text into `mate/AGENT_INSTRUCTIONS.md` (`extra.ai-mate` in `composer.json` names it). Tried with Boost 2.10 and AI Mate 0.15.
+- A trial that counts what this help is worth, in `e2e/assistants`: ten tasks, a browser check for each, and a script that asks Claude Code for every tool without the help, with the page, and with the page and the lines. On 2026-11-28, 39 of 40 tools that were written with the help worked at the first try, and 18 of 20 without it. With the lines an assistant read a third of the tokens. `e2e/assistants/README.md` has the counts and what they cannot say.
 
 ## [0.2.0] - 2026-11-28
 

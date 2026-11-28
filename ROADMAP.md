@@ -32,13 +32,14 @@ Approved on 2026-11-28, in this order. The reasons for the order:
 
 ## In review
 
-Nothing yet.
+- **R19: Help for AI assistants.** The library on one page in the package (`docs/on-one-page.md`), lines that tell an assistant that the page is there, also through Laravel Boost and Symfony AI Mate, `llms.txt` on the website, and a trial that counts what the help is worth. The maintainer asked for it on 2026-11-28, outside the weekly run. Pull request #1. Working names until it is merged: `resources/mate/instructions.md`, the pages "With an AI assistant" and "On one page" of the website, and the folder `e2e/assistants/`.
 
 ## Proposed
 
 Not approved yet. Each of these needs a decision that only the maintainer can make.
 
 - **R16: The website published by CI** with every release, with fresh pictures. CI builds and checks it already, and publishing is done by hand. It needs a key for the server in the settings of the repository. Later a public demo with data of its own for every visitor.
+- **R20: A hint when a tool calls a function that it did not import.** A tool that calls `table()` without `use function Runio\ScriptUi\table;` ends in "Call to undefined function". The trial with AI assistants found this mistake in all three tools that failed. Where error details are shown, the page could say which line is missing.
 - **R17: Packages for Laravel and Symfony.** A route, the session and the rights wired up around `respond()`, in place of the lines of the manual. Each would be a package and a repository of its own.
 
 ## Not planned

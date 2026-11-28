@@ -1,8 +1,8 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, relative } from 'node:path';
+import { join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { APPLICATION, REPOSITORY, TASKS, TASKS_DIR } from './folders.mjs';
 
@@ -26,12 +26,9 @@ const RESULTS = fileURLToPath(new URL('./results.json', import.meta.url));
 
 /** Where the projects of the runs are made. Not in the repository: an assistant reads what lies around it. */
 const WORK = process.env.ASSISTANTS_WORK ?? join(tmpdir(), 'script-ui-assistants');
-const MODELS = (process.env.ASSISTANTS_MODELS ?? 'claude-sonnet-5-5,claude-haiku-5-5').split(',');
 const ONLY = process.env.ASSISTANTS_ONLY ? process.env.ASSISTANTS_ONLY.split(',') : TASKS;
 /** How many assistants work at the same time. */
 const AT_ONCE = Number(process.env.ASSISTANTS_AT_ONCE ?? 3);
-/** The most one run may cost, in US dollars. A run that needs more ends there, and counts as it is. */
-const BUDGET = process.env.ASSISTANTS_BUDGET ?? '1.00';
 const MINUTES = 15;
 
 /** The last commit before the help for assistants: the same library, without the page and the lines. */
@@ -47,13 +44,8 @@ const SETUPS = [
     { id: 'lines', ref: 'HEAD', lines: true },
 ];
 
-/** Every run of the trial. The number is all an assistant sees of it: it is in the name of its folder. */
-const RUNS = TASKS.flatMap((task) => SETUPS.flatMap((setup) => MODELS.map((model) => ({ task, setup: setup.id, model }))))
-    .map((run, index) => ({ number: String(index + 1).padStart(3, '0'), ...run }));
-
 const read = (file) => JSON.parse(readFileSync(file, 'utf8'));
 const write = (file, value) => writeFileSync(file, `${JSON.stringify(value, null, 2)}\n`);
-const folderOf = (run) => join(WORK, 'runs', run.number);
 
 function command(name, args, options = {}) {
     const done = spawnSync(name, args, { encoding: 'utf8', maxBuffer: 512 * 1024 * 1024, ...options });
@@ -65,24 +57,57 @@ function command(name, args, options = {}) {
     return done.stdout;
 }
 
-/** What the trial started with. It is written once, so a later "check" or "report" tells the same. */
+/**
+ * What the trial started with: the commit, the models, the tasks and the most a run may cost.
+ * It is written once. A later "ask", "check" or "report" reads it, so a setting that changed
+ * in between cannot give an answer to another run than the one that was asked.
+ */
 function trial() {
     const file = join(WORK, 'trial.json');
 
     if (!existsSync(file)) {
-        mkdirSync(WORK, { recursive: true });
+        // The folder is for whoever starts the trial only: code that an assistant wrote runs from it.
+        mkdirSync(WORK, { recursive: true, mode: 0o700 });
+        // The tasks, the checks and the application are read from the folder, and the library
+        // from the commit. Only a clean checkout makes the commit say what ran.
+        if ('' !== command('git', ['-C', REPOSITORY, 'status', '--porcelain']).trim()) {
+            throw new Error('The repository has changes that are not committed. Commit them first: the trial names the commit it ran with.');
+        }
         write(file, {
             started: new Date().toISOString().slice(0, 10),
             commit: command('git', ['-C', REPOSITORY, 'rev-parse', 'HEAD']).trim(),
             before: BEFORE,
             claudeCode: command('claude', ['--version']).trim(),
-            models: MODELS,
-            budget: BUDGET,
+            models: (process.env.ASSISTANTS_MODELS ?? 'claude-sonnet-5-5,claude-haiku-5-5').split(','),
+            tasks: TASKS,
+            budget: process.env.ASSISTANTS_BUDGET ?? '1.00',
         });
     }
 
-    return read(file);
+    if (process.getuid && statSync(WORK).uid !== process.getuid()) {
+        throw new Error(`${WORK} belongs to another user. Choose a folder of your own with ASSISTANTS_WORK.`);
+    }
+
+    const started = read(file);
+    for (const [name, value] of [['ASSISTANTS_MODELS', started.models.join(',')], ['ASSISTANTS_BUDGET', started.budget]]) {
+        if (name in process.env && process.env[name] !== value) {
+            throw new Error(`This trial was started with ${name}=${value}. Delete ${WORK} to start another one.`);
+        }
+    }
+
+    return started;
 }
+
+/**
+ * Every run of the trial: one for each task, each setup and each model. The number is all an
+ * assistant sees of it, in the name of its folder.
+ */
+function runsOf({ tasks = TASKS, models }) {
+    return tasks.flatMap((task) => SETUPS.flatMap((setup) => models.map((model) => ({ task, setup: setup.id, model }))))
+        .map((run, index) => ({ number: String(index + 1).padStart(3, '0'), ...run }));
+}
+
+const folderOf = (run) => join(WORK, 'runs', run.number);
 
 /**
  * The application with the library installed, as a run starts with it. The library is what
@@ -150,8 +175,21 @@ function ending(run) {
     return existsSync(file) ? read(file).ended : null;
 }
 
+/** One line of what Claude Code printed, or nothing when the line was cut off. */
+function eventOf(line) {
+    try {
+        return [JSON.parse(line)];
+    } catch {
+        return [];
+    }
+}
+
+/** The assistants that are at work. They are stopped when this script ends before they do. */
+const atWork = new Set();
+process.on('exit', () => atWork.forEach((child) => child.kill('SIGKILL')));
+
 /** Asks one assistant for one tool, in a project of its own. */
-async function ask(run, lines) {
+async function ask(run, lines, budget) {
     const setup = SETUPS.find(({ id }) => id === run.setup);
     const folder = folderOf(run);
     const project = join(folder, 'project');
@@ -164,19 +202,20 @@ async function ask(run, lines) {
         '-p', task,
         '--model', run.model,
         // Nothing of the person who starts the trial reaches the assistant: no instructions, no
-        // memory, no skills, no plugins and no other tools. It may read and write files in its
-        // project, and it can run nothing.
+        // memory, no skills, no plugins and no other tools. Restricted mode keeps its file tools
+        // inside its project, so it sees no other run and no other setup, and it can run nothing.
         '--restricted', '--safe-mode', '--strict-mcp-config',
         '--tools', 'Read,Glob,Grep,Write,Edit',
         '--permission-mode', 'acceptEdits', '--permission-prompts', 'none',
         '--no-session-persistence',
-        '--max-budget-usd', BUDGET,
+        '--max-budget-usd', budget,
         '--output-format', 'stream-json', '--verbose',
         // Safe mode reads no AGENTS.md and no CLAUDE.md, so the lines go where such a file would
         // put them: into the instructions of the session.
         ...(setup.lines ? ['--append-system-prompt', lines] : []),
     ];
-    // The settings of the session that starts the trial stay behind as well.
+    // The settings of the session that starts the trial stay behind as well. Claude Code needs
+    // the home folder for its login, or the key.
     const env = Object.fromEntries(
         ['HOME', 'PATH', 'USER', 'XDG_RUNTIME_DIR', 'ANTHROPIC_API_KEY'].filter((name) => name in process.env).map((name) => [name, process.env[name]]),
     );
@@ -185,24 +224,31 @@ async function ask(run, lines) {
     const child = spawn('claude', args, { cwd: project, env: { ...env, LANG: 'C.UTF-8' }, stdio: ['ignore', 'pipe', 'pipe'] });
     let said = '';
     let complained = '';
-    child.stdout.on('data', (part) => { said += part; });
-    child.stderr.on('data', (part) => { complained += part; });
+    atWork.add(child);
+    child.stdout.setEncoding('utf8').on('data', (part) => { said += part; });
+    child.stderr.setEncoding('utf8').on('data', (part) => { complained += part; });
     const tooLong = setTimeout(() => child.kill('SIGKILL'), MINUTES * 60_000);
-    const exit = await new Promise((resolve) => { child.on('close', resolve); });
+    const exit = await new Promise((done) => {
+        child.on('error', (error) => done(error.message));
+        child.on('close', done);
+    });
     clearTimeout(tooLong);
+    atWork.delete(child);
 
     // What the assistant said and did stays in the work folder. It is not part of the result.
     writeFileSync(join(folder, 'transcript.jsonl'), said);
 
-    const events = said.split('\n').filter((line) => line.startsWith('{')).map((line) => JSON.parse(line));
+    const events = said.split('\n').filter((line) => line.startsWith('{')).flatMap(eventOf);
     const result = events.findLast(({ type }) => 'result' === type);
     const uses = events.filter(({ type }) => 'assistant' === type)
         .flatMap(({ message }) => message.content.filter((part) => 'tool_use' === part.type));
-    const opened = [...new Set(uses.filter(({ name }) => 'Read' === name).map(({ input }) => relative(project, input.file_path ?? '')))];
+    const opened = [...new Set(
+        uses.filter(({ name, input }) => 'Read' === name && input.file_path).map(({ input }) => relative(project, resolve(project, input.file_path))),
+    )];
 
     // An answer counts when the assistant came to an end by itself, or ran out of budget.
     // Anything else is a call that failed, and it is made again.
-    const counts = result && ((false === result.is_error && 'success' === result.subtype) || 'error_max_budget_usd' === result.subtype);
+    const counts = Boolean(result && ((false === result.is_error && 'success' === result.subtype) || 'error_max_budget_usd' === result.subtype));
 
     write(join(folder, 'run.json'), {
         ...run,
@@ -213,6 +259,7 @@ async function ask(run, lines) {
         turns: result?.num_turns ?? null,
         tokensIn: result ? ['input_tokens', 'cache_read_input_tokens', 'cache_creation_input_tokens'].reduce((sum, key) => sum + (result.usage?.[key] ?? 0), 0) : null,
         tokensOut: result?.usage?.output_tokens ?? null,
+        // The files it read with the Read tool. A search that showed lines of a file is not in here.
         opened,
         searched: uses.filter(({ name }) => 'Grep' === name || 'Glob' === name).length,
     });
@@ -221,21 +268,34 @@ async function ask(run, lines) {
 }
 
 async function askAll() {
-    trial();
-    SETUPS.forEach(template);
+    if (!Number.isInteger(AT_ONCE) || AT_ONCE < 1) {
+        throw new Error('ASSISTANTS_AT_ONCE has to be a whole number, 1 or more.');
+    }
+
+    const started = trial();
+    SETUPS.forEach((setup) => template(setup));
     const lines = linesOfTheReadme();
-    const waiting = RUNS.filter((run) => ONLY.includes(run.task) && null === ending(run));
+    const waiting = runsOf(started).filter((run) => ONLY.includes(run.task) && null === ending(run));
     let failed = 0;
 
     process.stdout.write(`${waiting.length} runs to make, ${AT_ONCE} at a time, in ${WORK}\n`);
 
     await Promise.all(Array.from({ length: AT_ONCE }, async () => {
         for (let run = waiting.shift(); run; run = waiting.shift()) {
-            const counts = await ask(run, lines);
-            const { seconds, cost, turns, failure } = read(join(folderOf(run), 'run.json'));
+            const name = `${run.number} ${run.task} ${run.setup} ${run.model}`;
 
-            failed += counts ? 0 : 1;
-            process.stdout.write(`${run.number} ${run.task} ${run.setup} ${run.model}: ${counts ? `${turns} turns, ${seconds} s, $${cost?.toFixed(2)}` : `no answer (${failure})`}\n`);
+            // One run that goes wrong must not stop the others.
+            try {
+                if (await ask(run, lines, started.budget)) {
+                    const { seconds, cost, turns } = read(join(folderOf(run), 'run.json'));
+                    process.stdout.write(`${name}: ${turns} turns, ${seconds} s, $${cost?.toFixed(2) ?? '?'}\n`);
+                    continue;
+                }
+                process.stdout.write(`${name}: no answer (${read(join(folderOf(run), 'run.json')).failure})\n`);
+            } catch (error) {
+                process.stdout.write(`${name}: no answer (${error.message})\n`);
+            }
+            failed += 1;
         }
     }));
 
@@ -254,6 +314,9 @@ const testsOf = (suite) => [
 /**
  * Runs the check of the task on what the assistant wrote. Only its tools/ folder is taken, and
  * put into a fresh copy of the application: the task was to write one tool and change nothing else.
+ *
+ * This runs code that nobody has read. playwright.config.mjs fences the server in, and the
+ * environment that is handed on here holds no key and no setting of whoever starts the trial.
  */
 function check(run) {
     const setup = SETUPS.find(({ id }) => id === run.setup);
@@ -269,19 +332,27 @@ function check(run) {
         cpSync(join(folder, 'project/tools'), join(project, 'tools'), { recursive: true });
     }
 
+    // What the assistant changed, added or removed outside tools/. None of it reaches the check.
     const before = new Map(files(template(setup)));
-    const outside = files(join(folder, 'project'))
-        .filter(([name, print]) => !name.startsWith('tools/') && before.get(name) !== print).map(([name]) => name);
+    const after = new Map(files(join(folder, 'project')));
+    const outside = [
+        ...[...after].filter(([name, print]) => before.get(name) !== print).map(([name]) => name),
+        ...[...before.keys()].filter((name) => !after.has(name)),
+    ].filter((name) => !name.startsWith('tools/'));
 
     spawnSync('npx', ['playwright', 'test', '-c', 'assistants', `checks/${run.task}.spec.mjs`, '--reporter=json'], {
         cwd: E2E,
-        env: { ...process.env, ASSISTANTS_PROJECT: project, PLAYWRIGHT_JSON_OUTPUT_NAME: report },
+        env: {
+            ...Object.fromEntries(['HOME', 'PATH', 'PLAYWRIGHT_BROWSERS_PATH', 'PHP_INI_SCAN_DIR'].filter((name) => name in process.env).map((name) => [name, process.env[name]])),
+            ASSISTANTS_PROJECT: project,
+            PLAYWRIGHT_JSON_OUTPUT_NAME: report,
+        },
         encoding: 'utf8',
     });
     const tests = existsSync(report) ? read(report).suites.flatMap(testsOf) : [];
 
     if (0 === tests.length) {
-        throw new Error(`The check of run ${run.number} did not run. Try: ASSISTANTS_PROJECT=${project} npx playwright test -c assistants checks/${run.task}.spec.mjs`);
+        throw new Error(`The check did not run. Try: ASSISTANTS_PROJECT=${project} npx playwright test -c assistants checks/${run.task}.spec.mjs`);
     }
 
     const verdict = {
@@ -297,10 +368,25 @@ function check(run) {
 }
 
 function checkAll() {
-    for (const run of RUNS.filter((one) => null !== ending(one))) {
-        const { passed, failed, tests } = check(run);
+    let stuck = 0;
 
-        process.stdout.write(`${run.number} ${run.task} ${run.setup} ${run.model}: ${passed ? 'works' : `${failed.length} of ${tests} tests failed`}\n`);
+    for (const run of runsOf(trial()).filter((one) => null !== ending(one))) {
+        const name = `${run.number} ${run.task} ${run.setup} ${run.model}`;
+
+        // A check that does not run says nothing about the tool. The others go on.
+        try {
+            const { passed, failed, tests } = check(run);
+            process.stdout.write(`${name}: ${passed ? 'works' : `${failed.length} of ${tests} tests failed`}\n`);
+        } catch (error) {
+            rmSync(join(folderOf(run), 'check.json'), { force: true });
+            process.stdout.write(`${name}: ${error.message}\n`);
+            stuck += 1;
+        }
+    }
+
+    if (stuck > 0) {
+        process.stdout.write(`${stuck} checks did not run. Run "check" again.\n`);
+        process.exitCode = 1;
     }
 }
 
@@ -317,9 +403,10 @@ function median(numbers) {
 
 /** Writes what the trial found, without a path and without a word of what an assistant said. */
 function report() {
-    const { started, commit, claudeCode, budget } = trial();
+    const started = trial();
+    const all = runsOf(started);
     const page = readFileSync(join(template(SETUPS[1]), PAGE));
-    const runs = RUNS.filter((run) => existsSync(join(folderOf(run), 'check.json'))).map((run) => {
+    const runs = all.filter((run) => null !== ending(run) && existsSync(join(folderOf(run), 'check.json'))).map((run) => {
         const { ended, seconds, cost, turns, tokensIn, tokensOut, opened } = read(join(folderOf(run), 'run.json'));
         const { written, passed, failed, tests, outside } = read(join(folderOf(run), 'check.json'));
 
@@ -345,30 +432,35 @@ function report() {
     });
 
     write(RESULTS, {
-        ran: started,
-        claudeCode,
-        commit,
+        ran: started.started,
+        claudeCode: started.claudeCode,
+        commit: started.commit,
         before: BEFORE,
         page: { bytes: page.length, sha256: createHash('sha256').update(page).digest('hex') },
-        budgetForOneRun: budget,
+        budgetForOneRun: started.budget,
+        asked: all.length,
+        answered: all.filter((run) => null !== ending(run)).length,
         runs,
     });
 
-    for (const model of MODELS) {
+    for (const model of started.models) {
         process.stdout.write(`\n${model}\n`);
         for (const { id } of SETUPS) {
+            const asked = all.filter((run) => run.model === model && run.setup === id).length;
             const mine = runs.filter((run) => run.model === model && run.setup === id);
             const broken = mine.filter(({ works }) => !works).map(({ task }) => task);
+            const cost = median(mine.map((run) => run.cost));
 
             process.stdout.write(
                 `  ${id.padEnd(7)} ${mine.filter(({ works }) => works).length} of ${mine.length} tools work`
+                + `${mine.length < asked ? ` (${asked - mine.length} of ${asked} runs have no answer or no check yet)` : ''}`
                 + `, ${mine.filter(({ openedThePage }) => openedThePage).length} opened the page`
-                + `, median ${median(mine.map(({ turns }) => turns))} turns, ${median(mine.map(({ seconds }) => seconds))} s, $${median(mine.map(({ cost }) => cost))?.toFixed(2)}`
+                + `, median ${median(mine.map(({ turns }) => turns)) ?? '?'} turns, ${median(mine.map(({ seconds }) => seconds)) ?? '?'} s, ${null === cost ? '?' : `$${cost.toFixed(2)}`}`
                 + `${broken.length > 0 ? `. Not working: ${broken.join(', ')}` : ''}\n`,
             );
         }
     }
-    process.stdout.write(`\n${runs.length} of ${RUNS.length} runs, written to ${relative(process.cwd(), RESULTS)}\n`);
+    process.stdout.write(`\n${runs.length} of ${all.length} runs, written to ${relative(process.cwd(), RESULTS)}\n`);
 }
 
 const steps = { ask: askAll, check: checkAll, report };

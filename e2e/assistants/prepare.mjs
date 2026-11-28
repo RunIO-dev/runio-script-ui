@@ -1,6 +1,6 @@
 import { cpSync, existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { APPLICATION, OWN_PROJECT, PROJECT, REPOSITORY, SOLUTIONS } from './folders.mjs';
+import { APPLICATION, OWN_PROJECT, PROJECT, REPOSITORY, SOLUTIONS, TEMP } from './folders.mjs';
 
 // Gets the project ready that the checks look at. playwright.config.mjs runs this before it
 // starts the server.
@@ -31,5 +31,8 @@ if (PROJECT === OWN_PROJECT) {
     throw new Error(`ASSISTANTS_PROJECT names a folder without public/index.php: ${PROJECT}`);
 }
 
-// Every run starts with the data that the application ships with.
+// Every run starts with the data that the application ships with, and with no session and no
+// uploaded file of an earlier run.
 rmSync(join(PROJECT, 'var'), { recursive: true, force: true });
+rmSync(TEMP, { recursive: true, force: true });
+mkdirSync(TEMP, { recursive: true });

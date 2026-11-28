@@ -14,6 +14,9 @@ async function create(page, code, nights) {
 test('a click on the empty form says under each field what is wrong, and adds nothing', async ({ page }) => {
     await open(page, 'voucher', 'New voucher');
 
+    // The task does not say that the fields start empty, so they are emptied here.
+    await field(page, 'Code').fill('');
+    await field(page, 'Nights').fill('');
     await button(page, 'Create voucher').click();
 
     await expect(wrongUnder(page, 'Code')).toHaveText(CODE);
@@ -23,7 +26,7 @@ test('a click on the empty form says under each field what is wrong, and adds no
     expect(stored().vouchers).toHaveLength(1);
 });
 
-for (const code of ['AB12', 'SPRING-27!']) {
+for (const code of ['AB12', 'SPRING-27!', 'ABCDEFGHIJKLM']) {
     test(`the code "${code}" is turned down under its field`, async ({ page }) => {
         await open(page, 'voucher', 'New voucher');
 

@@ -22,7 +22,8 @@ test('a click starts the plan, the page follows it by itself, and at the end it 
     // The bar takes the place of the button. The worker of the application needs six seconds.
     await expect(bar(page)).toHaveCount(1);
     await expect(page.getByRole('progressbar', { name: 'Making the plan' })).toBeVisible();
-    await expect(page.locator('#sui-body .sui-progress-text')).toHaveText(/^\d+ of 12 rooms$/);
+    // The words may be the text of the bar, or a line of their own beside it.
+    await expect(page.locator('#sui-body').getByText(/(^|\s)\d+ of 12 rooms/).first()).toBeVisible();
     await expect(button(page, 'Make the plan')).toHaveCount(0);
     await expect(ready(page)).toHaveCount(0);
 

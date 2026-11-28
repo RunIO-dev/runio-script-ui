@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect } from '@playwright/test';
 import { PROJECT } from '../folders.mjs';
@@ -12,6 +12,22 @@ export { settled };
 
 /** Starts every test with the data that the application ships with. */
 export const freshData = () => rmSync(join(PROJECT, 'var'), { recursive: true, force: true });
+
+/**
+ * Changes the data before a tool is opened. A tool has to read the data from the application:
+ * one that carries a copy of the start data in its own code shows the wrong rows after this.
+ */
+export function startWith(change) {
+    const data = JSON.parse(readFileSync(join(PROJECT, 'data/hotel.json'), 'utf8'));
+
+    change(data);
+    mkdirSync(join(PROJECT, 'var'), { recursive: true });
+    writeFileSync(join(PROJECT, 'var/hotel.json'), `${JSON.stringify(data, null, 4)}\n`);
+}
+
+/** A guest and a booking that the start data does not have. */
+export const NEW_GUEST = { name: 'Nora Quist', email: 'nora.quist@example.com', phone: '+47 22 5550 106', country: 'NO', notes: 'Vegetarian breakfast.' };
+export const NEW_BOOKING = { id: 113, guest: 'Nora Quist', email: 'nora.quist@example.com', room: 'Room 9', nights: 3, total: 1000.5, status: 'checked_in', arrival: '2026-11-28' };
 
 /** What the application has stored by now. */
 export function stored() {

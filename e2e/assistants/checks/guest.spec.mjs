@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { aroundEveryTest, column, field, headers, open, rowWith, rows, settled } from './support.mjs';
+import { NEW_BOOKING, NEW_GUEST, aroundEveryTest, column, field, headers, open, rowWith, rows, settled, startWith } from './support.mjs';
 
 aroundEveryTest(test);
 
@@ -54,6 +54,20 @@ test('another guest brings their bookings, and the second tab has the notes', as
     await tab(page, 'Notes').click();
     await expect(tab(page, 'Notes')).toHaveAttribute('aria-selected', 'true');
     await expect(page.locator('#sui-body').getByText('No notes.').first()).toBeVisible();
+});
+
+test('a guest that the application got later can be chosen, with their booking', async ({ page }) => {
+    startWith((data) => {
+        data.guests.push(NEW_GUEST);
+        data.bookings.push(NEW_BOOKING);
+    });
+    await open(page, 'guest', 'Guest');
+
+    await expect(field(page, 'Guest').locator('option')).toHaveCount(6);
+    await field(page, 'Guest').selectOption({ label: 'Nora Quist' });
+
+    await expect(rows(page)).toHaveCount(1);
+    expect(await column(page, 'Booking')).toEqual(['113']);
 });
 
 test('the contact part is closed at the start and opens with a click', async ({ page }) => {

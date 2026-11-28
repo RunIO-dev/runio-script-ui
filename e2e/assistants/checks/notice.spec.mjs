@@ -41,6 +41,30 @@ test('a click on the empty form says under the floors and under the message what
     expect(stored().notices).toHaveLength(1);
 });
 
+test('a message without a floor is turned down under the floors only', async ({ page }) => {
+    await open(page, 'notice', 'Post a notice');
+
+    await field(page, 'Message').fill('Fire drill at ten.');
+    await button(page, 'Post notice').click();
+
+    await expect(wrongUnder(page, 'Floors')).toHaveText(/Tick at least one floor\.$/);
+    await expect(wrong(page)).toHaveCount(1);
+    await expect(messages(page, 'success')).toHaveCount(0);
+    expect(stored().notices).toHaveLength(1);
+});
+
+test('a floor without a message is turned down under the message only', async ({ page }) => {
+    await open(page, 'notice', 'Post a notice');
+
+    await choose(page, box(page, 'First floor'));
+    await button(page, 'Post notice').click();
+
+    await expect(wrongUnder(page, 'Message')).toHaveText(/Write a message\.$/);
+    await expect(wrong(page)).toHaveCount(1);
+    await expect(messages(page, 'success')).toHaveCount(0);
+    expect(stored().notices).toHaveLength(1);
+});
+
 test('a notice with all it needs is posted, and it stands in the table at once', async ({ page }) => {
     await open(page, 'notice', 'Post a notice');
 

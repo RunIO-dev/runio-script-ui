@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { test, expect } from '@playwright/test';
-import { aroundEveryTest, number, open, settled } from './support.mjs';
+import { NEW_BOOKING, aroundEveryTest, number, open, settled, startWith } from './support.mjs';
 
 aroundEveryTest(test);
 
@@ -33,6 +33,18 @@ test('the button saves every booking as bookings.csv, under the three column nam
     expect(first[1]).toBe('Lena Maurer');
     expect(number(first[2]), 'the total of booking 101').toBe(240);
     await expect(page.locator('#sui-body h1'), 'the page stays').toHaveText('Export bookings');
+});
+
+test('a booking that the application got later is in the file too', async ({ page }) => {
+    startWith((data) => data.bookings.push(NEW_BOOKING));
+    await open(page, 'export', 'Export bookings');
+
+    const file = await saved(page);
+
+    expect(file.lines).toHaveLength(13);
+    const added = file.lines.find((line) => '113' === line[0]);
+    expect(added?.[1]).toBe('Nora Quist');
+    expect(number(added?.[2]), 'the total of booking 113').toBe(1000.5);
 });
 
 test('while the box is ticked, the file has only the bookings that are checked in', async ({ page }) => {

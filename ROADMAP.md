@@ -32,7 +32,7 @@ Approved on 2026-11-28, in this order. The reasons for the order:
 
 ## In review
 
-- **R19: Help for AI assistants.** The library on one page in the package (`docs/on-one-page.md`), lines that tell an assistant that the page is there, also through Laravel Boost and Symfony AI Mate, `llms.txt` on the website, and a trial that counts what the help is worth. The maintainer asked for it on 2026-11-28, outside the weekly run. Pull request #1. Working names until it is merged: `resources/mate/instructions.md`, the pages "With an AI assistant" and "On one page" of the website, and the folder `e2e/assistants/`.
+Nothing yet.
 
 ## Proposed
 

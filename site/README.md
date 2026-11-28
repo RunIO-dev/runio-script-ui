@@ -66,6 +66,8 @@ An assistant that is asked to write a tool has to read first. The build writes t
 
 They are made from the sources of the pages, not from the HTML. So a link is still as it was written: `/guide/safety` has no ending, and a link in a part of the README names a file of the repository. The web server answers neither. `buildEnd` in `.vitepress/config.mjs` gives every such link the full address it leads to, and the check after the build looks at each of them.
 
+The web server has to say what these texts are. Apache knows no type for a file that ends in `.md` and sends it with none, and a client that may not guess a type cannot read the answer as text. `public/.htaccess` names the type and the charset, and the check after the build looks for the two lines. Another web server needs its own setting. After an upload, `curl -sI <address of the site>/reference/on-one-page.md` shows what the server really sends.
+
 The page of all diagrams is left out: as text it holds captions only.
 
 ## What `npm audit` says

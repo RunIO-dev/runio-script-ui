@@ -149,6 +149,14 @@ const forAssistants = [];
 for (const needed of ['llms.txt', 'llms-full.txt', 'reference/on-one-page.md']) {
     if (!existsSync(join(dist, needed))) problems.push(`the build has no ${needed} for AI assistants`);
 }
+// A web server knows no type for a file that ends in .md, and Apache then sends the text with no type
+// at all. A client that is told not to guess one cannot read such an answer as text. So the .htaccess
+// of the build names the type and the charset. Nothing else notices when these lines get lost: the
+// browser tests run on a server that does not read the file.
+const server = existsSync(join(dist, '.htaccess')) ? read(join(dist, '.htaccess')).split('\n').map((line) => line.trim()) : [];
+for (const line of ['AddType text/markdown .md', 'AddCharset UTF-8 .md']) {
+    if (!server.includes(line)) problems.push(`.htaccess has no line "${line}", so the server would send the texts for AI assistants without a type`);
+}
 for (const file of forAssistants) {
     const name = relative(dist, file).replaceAll('\\', '/');
     // Code is not followed: what stands between two fences is every second part.

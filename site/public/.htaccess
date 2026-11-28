@@ -1,2 +1,7 @@
 # A page that is not there gets the "not found" page of the site.
 ErrorDocument 404 /404.html
+
+# The texts for AI assistants end in .md. The server knows no type for that ending and would send
+# them with none at all. They are markdown in UTF-8.
+AddType text/markdown .md
+AddCharset UTF-8 .md

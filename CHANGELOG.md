@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 - `docs/on-one-page.md`: the model, the rules, every function with its arguments and one whole tool, on one page. It ships with the package, for a person who wants the library at a glance and for an AI assistant that is asked to write a tool. The tests hold the page against the code: every function as `src/functions.php` has it, no function that is not there, and examples that run.
+- An assistant is told that the page is there. The README has the lines for `AGENTS.md` or `CLAUDE.md`. Laravel Boost offers the same lines with `php artisan boost:install` (they are in `resources/boost/guidelines/core.blade.php`), and Symfony AI Mate writes them into `mate/AGENT_INSTRUCTIONS.md` (`extra.ai-mate` in `composer.json` names them). Tried with Boost 2.10 and AI Mate 0.15.
 
 ## [0.2.0] - 2026-11-28
 

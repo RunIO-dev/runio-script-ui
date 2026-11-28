@@ -461,6 +461,32 @@ What such a tool has to think of:
 
 `/refund?customer-email=ava@example.com` opens the tool with that field filled in. For `multiselect()` a link names every ticked option, `/customers?country[]=DE&country[]=FR`, and one option needs no brackets. A link can only fill plain fields. It can never press a button or tick a row of a table. What a link filled in is not saved until the user changes or submits something.
 
+## With an AI assistant
+
+<!-- #region assistants -->
+
+An assistant has not seen this library when it was trained, so it has to read before it writes. The package brings what it needs: [`docs/on-one-page.md`](docs/on-one-page.md) has the rules, every function with its arguments and one whole tool. The tests of the library hold that page against the code, so it names no function and no argument that is not there.
+
+**Tell the assistant that the page is there.** Put these lines into the file that your assistant reads in every session, such as `AGENTS.md` or `CLAUDE.md`:
+
+```markdown
+## Internal tools
+
+The scripts in `tools/` are internal tools made with runio/script-ui. Before you write or change one, read `vendor/runio/script-ui/docs/on-one-page.md`. It has the rules and every function. A function that is not on that page does not exist.
+```
+
+Then ask for a tool as you would ask a colleague: "Write a tool that finds the orders of a customer and refunds the ticked ones."
+
+**Laravel Boost** brings the same lines to the assistant by itself. The package has them in `resources/boost/guidelines/core.blade.php`, and `php artisan boost:install` lists `runio/script-ui` among the third-party guidelines. Tick it, and Boost writes the lines into the instruction file of your assistant.
+
+**Symfony AI Mate** asks nothing. The `composer.json` of the package names the lines under `extra.ai-mate`, and `vendor/bin/mate discover` writes them into `mate/AGENT_INSTRUCTIONS.md`.
+
+Both were tried with a fresh application: Laravel 13 with Boost 2.10, and Symfony 8.1 with AI Mate 0.15.
+
+**Read what it wrote.** A tool is short, so that takes a minute. Look at three things: that data changes only inside `if (button(...))`, that a button asks first when its work cannot be undone, and who may open the tool (`allow:`).
+
+<!-- #endregion assistants -->
+
 ## Use it in your application
 
 <!-- #region host-folder -->

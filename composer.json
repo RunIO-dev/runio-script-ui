@@ -58,5 +58,10 @@
     },
     "config": {
         "sort-packages": true
+    },
+    "extra": {
+        "ai-mate": {
+            "instructions": "resources/mate/instructions.md"
+        }
     }
 }

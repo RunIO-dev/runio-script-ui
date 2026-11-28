@@ -4,11 +4,12 @@
 // VitePress stops at a link to a page that is not there, and at a picture that is not there. It
 // does not notice what this looks for: a file that was to be read in and was not found, an anchor
 // that nothing answers, a part of the README that is not marked (the whole README comes in then),
-// and a tutorial that names a line of a demo tool that has moved.
+// a tutorial that names a line of a demo tool that has moved, and a link that leads nowhere in the
+// texts for AI assistants.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import config from '../.vitepress/config.mjs';
+import config, { address } from '../.vitepress/config.mjs';
 
 const site = fileURLToPath(new URL('..', import.meta.url));
 const dist = join(site, '.vitepress/dist');
@@ -131,6 +132,46 @@ for (const [, name] of read(join(site, '../src/functions.php')).matchAll(/^funct
     if (!reference.has(name)) problems.push(`the page of all functions does not have ${name}()`);
 }
 
+// What the site hands to AI assistants: a list of its pages (llms.txt), all of them in one file,
+// and each of them as markdown. An assistant follows a link as it stands. So every link there is a
+// full address, and one that leads to this site names a file of the build.
+const forAssistants = [];
+(function walk(folder) {
+    for (const entry of readdirSync(folder, { withFileTypes: true })) {
+        const path = join(folder, entry.name);
+        if (entry.isDirectory()) {
+            walk(path);
+        } else if (entry.name.endsWith('.md') || ['llms.txt', 'llms-full.txt'].includes(entry.name)) {
+            forAssistants.push(path);
+        }
+    }
+})(dist);
+for (const needed of ['llms.txt', 'llms-full.txt', 'reference/on-one-page.md']) {
+    if (!existsSync(join(dist, needed))) problems.push(`the build has no ${needed} for AI assistants`);
+}
+for (const file of forAssistants) {
+    const name = relative(dist, file).replaceAll('\\', '/');
+    // Code is not followed: what stands between two fences is every second part.
+    const prose = read(file).split(/^(```[\s\S]*?^```)$/m).filter((part, i) => i % 2 === 0).join('');
+    for (const [, target] of prose.matchAll(/\]\(([^)\s]+)/g)) {
+        if (target.startsWith('#')) continue;
+        if (!/^(?:https?:\/\/|mailto:)/.test(target)) {
+            problems.push(`${name}: the link to ${target} is no full address, and an assistant cannot follow it`);
+        } else if (target.startsWith(address + '/') && !existsSync(join(dist, decodeURIComponent(target.slice(address.length).split('#')[0])))) {
+            problems.push(`${name}: links to ${target}, and the build has no such file`);
+        }
+    }
+}
+// llms.txt sends an assistant to the library on one page first, and that page has every function.
+const first = `${address}/reference/on-one-page.md`;
+if (existsSync(join(dist, 'llms.txt')) && /\]\(([^)\s]+)/.exec(read(join(dist, 'llms.txt')))?.[1] !== first) {
+    problems.push(`the first link of llms.txt does not lead to ${first}`);
+}
+const onePage = existsSync(join(dist, 'reference/on-one-page.md')) ? read(join(dist, 'reference/on-one-page.md')) : '';
+for (const [, name] of read(join(site, '../src/functions.php')).matchAll(/^function (\w+)\(/gm)) {
+    if (!new RegExp(`^${name}\\(`, 'm').test(onePage)) problems.push(`reference/on-one-page.md, the page for AI assistants, does not have ${name}()`);
+}
+
 // The tutorials name lines of the demo tools. When a tool changes, those numbers have to follow.
 // Both ends of every range are named: a line that came in or went out in the middle moves the end.
 const named = {
@@ -153,4 +194,4 @@ if (problems.length > 0) {
     process.stderr.write(`The built site has ${problems.length} problem(s):\n` + problems.map((problem) => '  - ' + problem).join('\n') + '\n');
     process.exit(1);
 }
-process.stdout.write(`The built site is sound: ${pages.size} pages, ${shown} diagrams, 2 live pictures, ${readme.size} headings of the README to link to.\n`);
+process.stdout.write(`The built site is sound: ${pages.size} pages, ${shown} diagrams, 2 live pictures, ${readme.size} headings of the README to link to, ${forAssistants.length} texts for AI assistants.\n`);

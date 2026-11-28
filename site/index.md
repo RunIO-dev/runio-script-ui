@@ -85,3 +85,4 @@ Every one of them is in the [examples](/examples/), with a picture and its sourc
 - [What it is for](/guide/what-it-is-for), and when another tool fits better.
 - [Your first tool](/tutorials/first-tool), in ten minutes.
 - [Safety and limits](/guide/safety), for whoever has to approve it.
+- [With an AI assistant](/guide/ai-assistant), when it should write the tool.

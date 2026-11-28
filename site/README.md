@@ -21,8 +21,11 @@ Every fact has one home. A page of the site either holds it or reads it in.
 | All functions | the doc comments in `../src/functions.php` | `tools/reference.mjs` writes `reference/functions.md` |
 | The diagrams | `diagrams/draw.mjs` | it writes one `diagrams/<name>.md` each |
 | What changed, What comes next | `../CHANGELOG.md`, `../ROADMAP.md` | read in whole |
+| On one page | `../docs/on-one-page.md`, which ships with the package | read in whole |
+| With an AI assistant | its first part: `../README.md`, the part `assistants` | `<!--@include: ../../README.md#assistants-->` |
 | The pictures in `public/shots/` | the running demo and `samples/` | `cd ../e2e && node site-shots.mjs` |
 | The live pictures of the first page | `.vitepress/theme/live/` | `<LiveClick />` and `<LiveTask />` on a page, see below |
+| `llms.txt`, `llms-full.txt` and every page as markdown, for AI assistants | the pages themselves | `vitepress-plugin-llms` writes them into the build, see below |
 
 `npm run dev` and `npm run build` write the generated files first. They are not kept in git. The pictures are kept, because taking them needs PHP and a browser.
 
@@ -38,6 +41,7 @@ The version in the menu is the newest one that the changelog names.
 - a diagram or a function is missing on its page;
 - a tutorial names a line of a demo tool that no longer holds what the tutorial says;
 - the first page does not carry its two live pictures.
+- a link in the texts for AI assistants is no full address, or leads to a file that the build does not have.
 
 ## The live pictures of the first page
 
@@ -55,6 +59,14 @@ cd ../e2e && npx playwright test -c site
 ```
 
 Run it after a change to the pictures, to `samples/hello.php`, or to how the library sends a form. It needs PHP and the browser of the other browser tests.
+
+## The texts for AI assistants
+
+An assistant that is asked to write a tool has to read first. The build writes three things for it, with [vitepress-plugin-llms](https://github.com/okineadev/vitepress-plugin-llms): `llms.txt` lists the pages and names the one to read first, `llms-full.txt` holds all pages in one file, and every page is there as markdown too (`guide/safety.md` next to `guide/safety.html`).
+
+They are made from the sources of the pages, not from the HTML. So a link is still as it was written: `/guide/safety` has no ending, and a link in a part of the README names a file of the repository. The web server answers neither. `buildEnd` in `.vitepress/config.mjs` gives every such link the full address it leads to, and the check after the build looks at each of them.
+
+The page of all diagrams is left out: as text it holds captions only.
 
 ## What `npm audit` says
 

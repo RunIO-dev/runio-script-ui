@@ -5,6 +5,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-11-29
+
+Help for AI assistants: the whole library on one page that ships with the package, lines that tell an assistant where the page is, and a trial that counts what the help is worth. The code of the library is the same as in 0.2.0, so a tool that runs today runs as before.
+
 ### Added
 - `docs/on-one-page.md`: the model, the rules, every function with its arguments and one whole tool, on one page. It ships with the package, for a person who wants the library at a glance and for an AI assistant that is asked to write a tool. The tests hold the page against the code: every function as `src/functions.php` has it, no function that is not there, and every example run as a tool.
 - An assistant is told that the page is there. The README has the lines for `AGENTS.md` or `CLAUDE.md`. Laravel Boost offers a few lines more with `php artisan boost:install` (they are in `resources/boost/guidelines/core.blade.php`), and Symfony AI Mate writes the same text into `mate/AGENT_INSTRUCTIONS.md` (`extra.ai-mate` in `composer.json` names it). Tried with Boost 2.10 and AI Mate 0.15.
@@ -57,6 +61,7 @@ First version. Requires PHP 8.2+ with the mbstring and session extensions, and n
 - Pages update in place with JavaScript and work as plain forms without it. A title in Arabic or Hebrew turns the page right to left.
 - The library's own texts ("Yes", "Reset", "No rows.") in English, Arabic and German. A page follows the language of its title, `language:` sets one language for every page, and `texts:` replaces single texts or adds a language.
 
-[Unreleased]: https://github.com/RunIO-dev/runio-script-ui/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/RunIO-dev/runio-script-ui/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/RunIO-dev/runio-script-ui/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/RunIO-dev/runio-script-ui/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/RunIO-dev/runio-script-ui/releases/tag/v0.1.0

@@ -5,6 +5,7 @@
   "projectTitle": "Script UI",
   "description": "runio/script-ui turns one PHP script into an internal tool with a web page. The script calls functions such as text(), table() and button() from top to bottom, and it runs again on every interaction.",
   "excludeFolders": [
+    ".github",
     "e2e",
     "site/README.md",
     "site/reference/on-one-page.md"

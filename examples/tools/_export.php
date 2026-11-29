@@ -11,6 +11,11 @@ declare(strict_types=1);
  * That is the one thing a real task does differently: its worker writes down
  * how far it is, and the tool reads that. Everything else is the same.
  *
+ * A worker can give up, and this clock cannot. So an export can be started
+ * with the wish that it fails half way. A real worker needs no such wish: it
+ * writes "failed" into its row when something throws, and what it threw into
+ * its log.
+ *
  * The file name starts with an underscore, so it is a helper, not a tool.
  */
 final class Export
@@ -24,8 +29,11 @@ final class Export
     private const WAIT = 3;
     private const WORK = 24;
 
+    /** How many orders are written when a worker gives up, in an export that was started to fail. */
+    public const FAILS_AT = 1200;
+
     /**
-     * @param string $state "none", "waiting", "running", "finished" or "stopped"
+     * @param string $state "none", "waiting", "running", "finished", "stopped" or "failed"
      * @param int    $done  how many orders are written
      */
     private function __construct(
@@ -45,6 +53,12 @@ final class Export
         $worked = ($saved['stopped'] ?? time()) - $saved['started'] - self::WAIT;
         $done = (int) max(0, min(self::ORDERS, floor($worked * self::ORDERS / self::WORK)));
 
+        // The worker gave up at that order. A stop that came later changes nothing,
+        // and one that came earlier was first: that export is stopped.
+        if (isset($saved['fails']) && $done >= self::FAILS_AT) {
+            return new self('failed', self::FAILS_AT);
+        }
+
         return new self(match (true) {
             $done >= self::ORDERS => 'finished',
             isset($saved['stopped']) => 'stopped',
@@ -53,7 +67,8 @@ final class Export
         }, $done);
     }
 
-    public static function start(): void
+    /** @param bool $fails true for an export whose worker gives up half way */
+    public static function start(bool $fails = false): void
     {
         // "Start" pressed twice, or by two people: there is still one export.
         // A real tool asks its database that in one statement.
@@ -61,14 +76,14 @@ final class Export
             return;
         }
 
-        self::save(['started' => time()]);
+        self::save(['started' => time()] + ($fails ? ['fails' => true] : []));
     }
 
     public static function stop(): void
     {
         $saved = self::saved();
         if ($saved !== null && !isset($saved['stopped'])) {
-            self::save(['started' => $saved['started'], 'stopped' => time()]);
+            self::save($saved + ['stopped' => time()]);
         }
     }
 
@@ -84,7 +99,7 @@ final class Export
         return $orders;
     }
 
-    /** @return array{started: int, stopped?: int}|null */
+    /** @return array{started: int, stopped?: int, fails?: true}|null */
     private static function saved(): ?array
     {
         $saved = is_file(self::FILE) ? json_decode((string) file_get_contents(self::FILE), true) : null;
@@ -92,10 +107,12 @@ final class Export
             return null;
         }
 
-        return is_int($saved['stopped'] ?? null) ? ['started' => $saved['started'], 'stopped' => $saved['stopped']] : ['started' => $saved['started']];
+        return ['started' => $saved['started']]
+            + (is_int($saved['stopped'] ?? null) ? ['stopped' => $saved['stopped']] : [])
+            + (($saved['fails'] ?? null) === true ? ['fails' => true] : []);
     }
 
-    /** @param array{started: int, stopped?: int} $job */
+    /** @param array{started: int, stopped?: int, fails?: true} $job */
     private static function save(array $job): void
     {
         is_dir(dirname(self::FILE)) || mkdir(dirname(self::FILE), 0777, true);

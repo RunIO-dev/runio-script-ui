@@ -1,7 +1,6 @@
 name: Review
 
-# Copy this file to .github/workflows/review.yml of a repository. It asks the review gate about every pull
-# request from a branch of this repository. See https://github.com/RunIO-dev/review-gate.
+# Asks the review gate about every pull request from a branch of this repository. See https://github.com/RunIO-dev/review-gate.
 #
 # pull_request_target runs this file and the rules as they are on the default branch, never as the pull
 # request has them: a pull request cannot change what judges it.
@@ -34,7 +33,9 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - uses: RunIO-dev/review-gate@main
+      # A full commit of the gate, never a branch: a change of the gate reaches this repository only through a
+      # pull request here, which is red like everything below .github.
+      - uses: RunIO-dev/review-gate@17fe7758799496d2a33e7649a659608870862ff7
         with:
           claude-token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           app-id: ${{ vars.REVIEW_APP_ID }}

@@ -64,6 +64,6 @@ npm run build
 
 ## The review gate
 
-Every pull request from a branch of this repository is reviewed by the [review gate](https://github.com/RunIO-dev/review-gate): a script with fixed rules sorts it by risk, and two reviewers check it. The answer goes into the pull request. When the risk is not red, both approve and CI is green, the pull request merges without the maintainer. A draft gets its answer when it is marked ready for review. A pull request from a fork gets no such answer, and the maintainer reviews it.
+Every pull request from a branch of this repository is reviewed by the [review gate](https://github.com/RunIO-dev/review-gate): a script with fixed rules sorts it by risk, and two reviewers check it. The answer goes into the pull request. When the risk is not red, both approve and CI is green, the pull request merges without the maintainer, but only while the repository variable `AUTO_MERGE` is `on`. A draft gets its answer when it is marked ready for review. A pull request from a fork gets no such answer, and the maintainer reviews it.
 
 The rules of this repository are in [`.github/review-rules.php`](.github/review-rules.php), and the texts for the reviewers in [`.github/review-briefs/`](.github/review-briefs/).

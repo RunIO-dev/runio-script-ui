@@ -8,7 +8,6 @@ An item starts under "Proposed". It moves to "Ready" when the maintainer has app
 
 Approved on 2026-11-28, in this order. The reasons for the order:
 
-- A small item comes first, to try the way of working on something that cannot do much harm.
 - Then what makes every later item safer to build: tools that can be tried in a unit test.
 - Then what people ask for first when they start to use the library.
 - Proof on real servers and stricter uploads come before the long tail of new inputs, because they decide whether a team may use the library at all.
@@ -31,7 +30,7 @@ Approved on 2026-11-28, in this order. The reasons for the order:
 
 ## In review
 
-- **R18: A failed state in the export of the demo.** The export can wait, run, finish and be stopped. It cannot fail, and the tutorial on long tasks has to say so. A task that fails shows `error()` in place of the bar. Pull request [#2](https://github.com/RunIO-dev/runio-script-ui/pull/2).
+Nothing yet.
 
 ## Proposed
 

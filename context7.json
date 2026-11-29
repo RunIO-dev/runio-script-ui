@@ -9,6 +9,13 @@
     "site/README.md",
     "site/reference/on-one-page.md"
   ],
+  "excludeFiles": [
+    "CHANGELOG.md",
+    "changelog.md",
+    "CONTRIBUTING.md",
+    "ROADMAP.md",
+    "roadmap.md"
+  ],
   "rules": [
     "A tool is one PHP script. It calls functions such as text(), table() and button() from top to bottom, the library draws the page, and the script runs again from the top on every interaction.",
     "The whole library is on one page: docs/on-one-page.md in the package. It has the rules and every function with its arguments. A function that is not on that page does not exist.",

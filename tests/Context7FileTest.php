@@ -25,6 +25,20 @@ final class Context7FileTest extends TestCase
         'excludeFiles', 'includeExtensions', 'rules', 'previousVersions', 'disallow', 'redirect',
     ];
 
+    /**
+     * What Context7 leaves out by itself, from "Default Exclusions" in https://context7.com/docs/library-owners.md.
+     * A list in context7.json replaces the list of the same kind here. It does not add to it.
+     */
+    private const THEIR_FILES = [
+        'CHANGELOG.md', 'changelog.md', 'CHANGELOG.mdx', 'changelog.mdx', 'LICENSE.md', 'license.md',
+        'CODE_OF_CONDUCT.md', 'code_of_conduct.md', 'NEWS.md',
+    ];
+
+    private const THEIR_FOLDERS = [
+        'archive', 'archived', 'old', 'deprecated', 'legacy', 'previous', 'outdated', 'superseded', '_snaps',
+        'benchmark', 'benchmarks', 'benches', 'zh-cn', 'zh-tw', 'zh-hk', 'zh-mo', 'zh-sg',
+    ];
+
     public function testTheFileClaimsTheLibraryForItsOwner(): void
     {
         $file = self::file();
@@ -60,6 +74,50 @@ final class Context7FileTest extends TestCase
         }
     }
 
+    public function testWhatIsLeftUnreadByNameIsADocumentOfTheRepository(): void
+    {
+        $left = self::file()['excludeFiles'] ?? [];
+
+        // Context7 keeps prose too, not only code. The notes for those who work on the library say how to
+        // build a website that the package does not have, and the roadmap describes what is not built yet.
+        // An assistant that writes a tool must get neither as an answer.
+        self::assertContains('CONTRIBUTING.md', $left);
+        self::assertContains('ROADMAP.md', $left);
+        self::assertContains('roadmap.md', $left, 'the page of the website that shows the roadmap');
+
+        $names = array_map('basename', self::documents());
+        foreach ($left as $name) {
+            self::assertDoesNotMatchRegularExpression('~[/\\\\]~', $name, 'Context7 takes the name of a file here, not a path');
+            self::assertContains($name, $names, self::FILE . ' leaves out ' . $name . ', and the repository has no document of that name');
+        }
+    }
+
+    public function testAListOfOurOwnKeepsWhatContext7LeavesOutByItself(): void
+    {
+        $file = self::file();
+        $documents = self::documents();
+
+        self::assertContains('README.md', $documents, 'the documents of the repository are found');
+        self::assertContains('site/changelog.md', $documents, 'also those of the website');
+
+        if (array_key_exists('excludeFiles', $file)) {
+            foreach (array_intersect(self::THEIR_FILES, array_map('basename', $documents)) as $name) {
+                self::assertContains($name, $file['excludeFiles'], 'Context7 left ' . $name . ' out by itself, until ' . self::FILE . ' got a list of its own');
+            }
+        }
+
+        if (array_key_exists('excludeFolders', $file)) {
+            $folders = [];
+            foreach ($documents as $path) {
+                array_push($folders, ...array_slice(explode('/', $path), 0, -1));
+            }
+
+            foreach (array_intersect(self::THEIR_FOLDERS, $folders) as $folder) {
+                self::assertContains($folder, $file['excludeFolders'], 'Context7 left the folder ' . $folder . ' out by itself, until ' . self::FILE . ' got a list of its own');
+            }
+        }
+    }
+
     public function testTheRulesAreFewAndNameWhatThePackageHas(): void
     {
         $rules = self::file()['rules'] ?? [];
@@ -85,6 +143,37 @@ final class Context7FileTest extends TestCase
     public function testTheFileStaysOutOfThePackage(): void
     {
         self::assertMatchesRegularExpression('~^/context7\.json\s+export-ignore$~m', (string) file_get_contents(self::ROOT . '/.gitattributes'), 'the file is about the repository, not about the package');
+    }
+
+    /**
+     * The Markdown files of the repository, as paths from its root. What is not part of the repository
+     * is passed by: packages, what a build writes, and the data of the demo.
+     *
+     * @return list<string>
+     */
+    private static function documents(): array
+    {
+        $root = (string) realpath(self::ROOT);
+        $pass = ['vendor', 'node_modules', 'var', 'test-results', 'playwright-report'];
+
+        $files = new \RecursiveIteratorIterator(new \RecursiveCallbackFilterIterator(
+            new \RecursiveDirectoryIterator($root, \FilesystemIterator::SKIP_DOTS),
+            static function (\SplFileInfo $entry) use ($pass): bool {
+                $name = $entry->getFilename();
+
+                return !$entry->isDir() || (!in_array($name, $pass, true) && ($name[0] !== '.' || $name === '.github'));
+            },
+        ));
+
+        $found = [];
+        foreach ($files as $file) {
+            if (preg_match('~\.mdx?$~i', $file->getFilename()) === 1) {
+                $found[] = str_replace('\\', '/', substr($file->getPathname(), strlen($root) + 1));
+            }
+        }
+        sort($found);
+
+        return $found;
     }
 
     /** @return array<string, mixed> */

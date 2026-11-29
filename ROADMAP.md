@@ -13,26 +13,25 @@ Approved on 2026-11-28, in this order. The reasons for the order:
 - Then what people ask for first when they start to use the library.
 - Proof on real servers and stricter uploads come before the long tail of new inputs, because they decide whether a team may use the library at all.
 
-1. **R18: A failed state in the export of the demo.** The export can wait, run, finish and be stopped. It cannot fail, and the tutorial on long tasks has to say so. A task that fails shows `error()` in place of the bar.
-2. **R2: Try a tool in a unit test.** Fill inputs, press a button and read the messages from PHPUnit. Today a tool can only be tried in a browser test.
-3. **R4: A button in every row of a table.** Today the user ticks a row and presses a button under the table. For one row that is a step too many.
-4. **R3: Several inputs sent together.** Every changed choice runs the script again. A long form with a slow query behind it wants one run, when its button is pressed.
-5. **R14: Recipes for php-fpm with nginx and Apache**, tried in CI. So far the library was tried on PHP's own server only.
-6. **R1: Choices that search in your data.** `select()` and `multiselect()` get all their options from the script. A customer out of 50,000 cannot be chosen that way. A function would get what was typed and return the options that match.
-7. **R9: Stricter uploads.** Judge a file by what is in it and not by its name, and limit the bytes a session may hold.
-8. **R7: More inputs.** A time, a range of dates, a slider, a switch, a password.
-9. **R5: Tabs that run only when they are open.** Every tab runs on every run. A link cannot open a tab or an expander yet.
-10. **R8: Pictures and formatted text.** `image()` and `markdown()`.
-11. **R15: More for screen readers.** Say the note under a field while the user types, and give the signs in front of messages words.
-12. **R13: Browser tests on Firefox and WebKit.**
-13. **R12: The table example on MySQL and PostgreSQL**, in CI.
-14. **R6: A refresh for one part of a page.** `refresh()` runs the whole script and swaps the whole content.
-15. **R10: More kinds of charts.** Stacked bars and areas.
-16. **R11: More built-in languages.** French, Spanish and Turkish next to English, German and Arabic.
+1. **R2: Try a tool in a unit test.** Fill inputs, press a button and read the messages from PHPUnit. Today a tool can only be tried in a browser test.
+2. **R4: A button in every row of a table.** Today the user ticks a row and presses a button under the table. For one row that is a step too many.
+3. **R3: Several inputs sent together.** Every changed choice runs the script again. A long form with a slow query behind it wants one run, when its button is pressed.
+4. **R14: Recipes for php-fpm with nginx and Apache**, tried in CI. So far the library was tried on PHP's own server only.
+5. **R1: Choices that search in your data.** `select()` and `multiselect()` get all their options from the script. A customer out of 50,000 cannot be chosen that way. A function would get what was typed and return the options that match.
+6. **R9: Stricter uploads.** Judge a file by what is in it and not by its name, and limit the bytes a session may hold.
+7. **R7: More inputs.** A time, a range of dates, a slider, a switch, a password.
+8. **R5: Tabs that run only when they are open.** Every tab runs on every run. A link cannot open a tab or an expander yet.
+9. **R8: Pictures and formatted text.** `image()` and `markdown()`.
+10. **R15: More for screen readers.** Say the note under a field while the user types, and give the signs in front of messages words.
+11. **R13: Browser tests on Firefox and WebKit.**
+12. **R12: The table example on MySQL and PostgreSQL**, in CI.
+13. **R6: A refresh for one part of a page.** `refresh()` runs the whole script and swaps the whole content.
+14. **R10: More kinds of charts.** Stacked bars and areas.
+15. **R11: More built-in languages.** French, Spanish and Turkish next to English, German and Arabic.
 
 ## In review
 
-Nothing yet.
+- **R18: A failed state in the export of the demo.** The export can wait, run, finish and be stopped. It cannot fail, and the tutorial on long tasks has to say so. A task that fails shows `error()` in place of the bar. Pull request [#2](https://github.com/RunIO-dev/runio-script-ui/pull/2).
 
 ## Proposed
 

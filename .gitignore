@@ -12,6 +12,10 @@
 /site/diagrams/*.md
 /site/reference/functions.md
 
+# The review tools: what Composer installs for them, and what their tests keep
+/.github/review/vendor/
+/.github/review/.phpunit.cache/
+
 # Demo data, created on first use
 /examples/var/
 

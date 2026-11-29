@@ -61,3 +61,15 @@ npm run build
 ```
 
 [`site/README.md`](site/README.md) says where each text of the website lives.
+
+## The review tools
+
+Two commands look at a pull request before it is merged: `risk` sorts it by fixed rules, and `review` asks two reviewers. They have their own packages and their own tests:
+
+```bash
+cd .github/review
+composer install
+vendor/bin/phpunit
+```
+
+[`.github/review/README.md`](.github/review/README.md) says what they do and what they cannot do.

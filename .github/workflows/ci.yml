@@ -229,13 +229,38 @@ jobs:
           npm ci
           npm run build
 
+  # The tools that sort a pull request by risk and ask the reviewers. They have their own
+  # packages, pinned by a lock file, and their own tests.
+  review:
+    name: Review tools
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: .github/review
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          coverage: none
+
+      - name: Install dependencies
+        run: composer install --no-interaction --no-progress
+
+      - name: Run the tests
+        run: vendor/bin/phpunit
+
   # One name that a rule on GitHub can ask for. The names of the jobs above hold versions of PHP,
   # Laravel and Symfony, and they change with the matrix. This one stays, and it passes only when
   # every job above passed. A job that was skipped or cancelled counts as not passed.
   all:
     name: All checks
     if: always()
-    needs: [unit, browser, frameworks, website]
+    needs: [unit, browser, frameworks, website, review]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:

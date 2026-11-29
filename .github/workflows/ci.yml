@@ -228,3 +228,23 @@ jobs:
         run: |
           npm ci
           npm run build
+
+  # One name that a rule on GitHub can ask for. The names of the jobs above hold versions of PHP,
+  # Laravel and Symfony, and they change with the matrix. This one stays, and it passes only when
+  # every job above passed. A job that was skipped or cancelled counts as not passed.
+  all:
+    name: All checks
+    if: always()
+    needs: [unit, browser, frameworks, website]
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Every job above passed
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "results: $RESULTS"
+          [ -n "$RESULTS" ] || { echo "no result of any job"; exit 1; }
+          for result in $RESULTS; do
+            [ "$result" = "success" ] || { echo "a job did not pass: $result"; exit 1; }
+          done

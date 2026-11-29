@@ -10,7 +10,7 @@ The tool and the worker never talk to each other. They share one row in your sto
 
 The export of the demo takes half a minute. Its clock stands in for a worker, and everything else is what a real tool does:
 
-<<< @/../examples/tools/export.php{13-15,17-22,24-27,41-45}
+<<< @/../examples/tools/export.php{13-15,17-22,24-27,37-39,44-45,47-51}
 
 ![The export of the demo while it runs: a bar that is about a third full, the words "900 of 2,400 orders" beside it, and a button "Stop the export".](/shots/export.png){.shot}
 
@@ -20,13 +20,17 @@ The export of the demo takes half a minute. Its clock stands in for a worker, an
 
 **Lines 24 to 27.** Stopping is a wish. The button writes it down, and the worker looks for it between two steps.
 
-**Lines 41 to 45.** The start hands the work over and comes back at once. It writes no message: the bar on the next page says that the task started.
+**Lines 37 to 39.** A task that failed shows `error()` in place of the bar, with a short message of your own. The script no longer reaches `refresh()`, so the page stands still, as it does for a task that finished or was stopped. What the worker threw is not shown: it names paths and queries, and belongs into your log.
+
+**Lines 44 and 45.** Only the demo has this box. Its clock cannot fail, so a tick asks it to give up half way, and you can see the failed state without breaking anything. A real worker writes "failed" into the row by itself, when something throws.
+
+**Lines 47 to 51.** The start hands the work over and comes back at once. It writes no message: the bar on the next page says that the task started.
 
 ## What the tool shows in each state
 
 <!--@include: @/diagrams/task-states.md-->
 
-The demo has no failed state, because its clock cannot fail. A real task can, so yours needs one.
+The demo shows all five. To see the failed one, tick "Let the worker give up half way" before you start the export: it fails at 1,200 of 2,400 orders, about fifteen seconds later.
 
 ## What to think of
 

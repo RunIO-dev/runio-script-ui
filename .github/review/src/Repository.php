@@ -93,10 +93,14 @@ final class Repository
         return $this->git(['diff', '--no-color', '--no-renames', '--no-ext-diff', '--no-textconv', '--unified=10', $base, $head]);
     }
 
-    /** What the author wrote about each commit between two commits, oldest first. */
-    public function messages(string $base, string $head): string
+    /**
+     * What the author wrote about each commit between two commits, oldest first.
+     *
+     * @param bool $withNumbers whether each message starts with the short number of its commit
+     */
+    public function messages(string $base, string $head, bool $withNumbers = true): string
     {
-        return trim($this->git(['log', '--reverse', '--no-color', '--format=%h %s%n%n%b', $base . '..' . $head]));
+        return trim($this->git(['log', '--reverse', '--no-color', '--format=' . ($withNumbers ? '%h ' : '') . '%s%n%n%b', $base . '..' . $head]));
     }
 
     /**

@@ -237,6 +237,60 @@ final class RiskTest extends TestCase
         $this->assertRed($this->risk(['README.md' => self::BASE['README.md'] . "Run it from /home/someone/project.\n"]), 'a path of a home folder');
     }
 
+    public function testTheSameInTheMessageOfACommitIsRed(): void
+    {
+        $page = ['site/index.md' => "# Acme\n\nA better page.\n"];
+
+        $this->assertRed($this->risk($page, "docs: a better page\n\nTried in /home/someone/project."), 'a path of a home folder in the message of a commit');
+        self::assertSame('green', $this->risk($page, 'docs: a better page')->class);
+    }
+
+    public function testARuleForSomePathsSaysNothingAboutAMessage(): void
+    {
+        $report = $this->risk(['site/index.md' => "# Acme\n\nA better page.\n"], 'docs: say what <script setup> is for');
+
+        self::assertSame('green', $report->class, $report->text());
+    }
+
+    public function testAPrivateWordIsRedInALineInANameAndInAMessage(): void
+    {
+        $rules = (new Rules(self::RULES))->withPrivateWords(['/\\bharbour\\b/i']);
+        $page = ['site/index.md' => "# Acme\n\nA better page.\n"];
+
+        $this->assertRed($this->risk(['site/index.md' => "# Acme\n\nIt runs on Harbour.\n"], 'change', $rules), 'site/index.md: a private word in a new line');
+        $this->assertRed($this->risk(['tests/harbour/note.md' => "A note.\n"], 'change', $rules), 'tests/harbour/note.md: a private word in the name of a file');
+        $this->assertRed($this->risk($page, "docs: a better page\n\nTried on harbour.", $rules), 'a private word in the message of a commit');
+        self::assertSame('green', $this->risk($page, 'docs: a better page for the harbours', $rules)->class);
+    }
+
+    public function testAFolderMayBeCalledLikeAPathOfAMachine(): void
+    {
+        $report = $this->risk(['tests/home/someone/note.md' => "A note.\n"]);
+
+        self::assertSame('green', $report->class, $report->text());
+    }
+
+    public function testAFileThatGoesAwayIsNotJudgedByItsName(): void
+    {
+        $this->write(['tests/harbour/note.md' => "A note.\n"]);
+        $this->git('add', '--all');
+        $this->git('commit', '--quiet', '-m', 'the base has it already');
+
+        $report = $this->risk(['tests/harbour/note.md' => null], 'change', (new Rules(self::RULES))->withPrivateWords(['/\\bharbour\\b/i']));
+
+        self::assertStringNotContainsString('a private word', $report->text());
+    }
+
+    public function testAReasonIsSaidOnce(): void
+    {
+        $rules = (new Rules(self::RULES))->withPrivateWords(['/alpha/', '/beta/']);
+
+        $report = $this->risk(['site/index.md' => "# Acme\n\nFrom alpha to beta.\n"], 'change', $rules);
+
+        self::assertSame('red', $report->class);
+        self::assertSame(1, substr_count($report->text(), 'a private word in a new line'), $report->text());
+    }
+
     public function testALineThatWasThereBeforeIsNotJudgedAgain(): void
     {
         $this->write(['README.md' => self::BASE['README.md'] . "Run it from /home/someone/project.\n"]);
@@ -340,15 +394,19 @@ final class RiskTest extends TestCase
         return $files + ['ROADMAP.md' => $roadmap];
     }
 
-    /** @param array<string, ?string> $files what the branch changes: a path and its new content, or null to delete it */
-    private function risk(array $files): Report
+    /**
+     * @param array<string, ?string> $files   what the branch changes: a path and its new content, or null to delete it
+     * @param string                 $message what the commit says about itself
+     * @param ?Rules                 $rules   other rules than those of this test
+     */
+    private function risk(array $files, string $message = 'change', ?Rules $rules = null): Report
     {
         $branch = 'change-' . bin2hex(random_bytes(3));
         $this->git('switch', '--quiet', '-c', $branch, 'main');
         $this->write($files);
         $this->git('add', '--all');
-        $this->git('commit', '--quiet', '--allow-empty', '-m', 'change');
-        $report = (new Risk(new Repository($this->dir), new Rules(self::RULES)))->assess('main', $branch);
+        $this->git('commit', '--quiet', '--allow-empty', '-m', $message);
+        $report = (new Risk(new Repository($this->dir), $rules ?? new Rules(self::RULES)))->assess('main', $branch);
         $this->git('switch', '--quiet', 'main');
 
         return $report;

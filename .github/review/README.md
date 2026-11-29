@@ -37,13 +37,13 @@ One red reason makes the whole pull request red. These are red:
 - **A change of the roadmap** other than moving the first item under "Ready" to "In review", or taking an item off "In review".
 - **A test that is gone**, fewer assertions in a test file, or a new skip.
 - **A call that the library has no use for**, such as `exec()`, or more of one that it uses rarely, such as `fopen()`. And fewer of the calls that keep it safe, such as the escape of a text.
-- **Something that should not be in a new line**: a key or a token, a path or an address of a real machine, HTML that runs in a page of the website, a link to a site that the repository did not link to before.
+- **Something that should not be in a new line**: a key or a token, a path or an address of a real machine, HTML that runs in a page of the website, a link to a site that the repository did not link to before. The messages of the commits are read for the same keys, paths and addresses.
 - **A file that is not text**, a link to another file, a file that may be run, and any path that no rule names.
 - **More than 800 new lines of library code** in one pull request.
 
 The rules of this repository are in [`rules.php`](rules.php). The script reads them from the copy that it runs from, never from the pull request that it judges.
 
-`--private <file>` names a file outside of the repository with one regular expression in each line: words that must not get into a public repository. `--json` prints the report as JSON.
+`--private <file>` names a file outside of the repository with one regular expression in each line: words that must not get into a public repository. They are looked for in the new lines, in the messages of the commits and in the names of the files. A line of that file that is no regular expression stops the script. `--json` prints the report as JSON.
 
 ## `review`: ask two reviewers
 

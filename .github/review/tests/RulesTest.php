@@ -87,15 +87,14 @@ final class RulesTest extends TestCase
         $rules->reviewers(dirname(__DIR__));
     }
 
-    public function testPrivateWordsBecomeRulesForNewLines(): void
+    public function testPrivateWordsAreKeptApartFromTheRules(): void
     {
         $rules = (new Rules(['addedLines' => [['**', '/BEGIN PRIVATE KEY/', 'a private key']]]))
             ->withPrivateWords(['# the name of the server', '', '/\\bharbour\\b/i', '~deploy/releases~']);
 
-        self::assertSame(
-            [['**', '/BEGIN PRIVATE KEY/', 'a private key'], ['**', '/\\bharbour\\b/i', 'a private word'], ['**', '~deploy/releases~', 'a private word']],
-            $rules->addedLines(),
-        );
+        self::assertSame(['/\\bharbour\\b/i', '~deploy/releases~'], $rules->privateWords());
+        self::assertSame([['**', '/BEGIN PRIVATE KEY/', 'a private key']], $rules->addedLines());
+        self::assertSame([], (new Rules([]))->privateWords());
     }
 
     public function testAPrivateWordThatIsNoPatternStopsTheScriptAndIsNotPrinted(): void

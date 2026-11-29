@@ -262,19 +262,44 @@ final class Risk
      * What may not stand in a line that a pull request adds, and links to sites that the repository did not
      * link to before. A hit is named, and its text is not printed.
      *
+     * The messages of the commits are as public as the lines: they are read for the same things. The name of
+     * a file is read for the private words only, since a folder may well be called "media".
+     *
      * @param list<Change> $changes
      */
     private function newLines(array $changes, string $from, string $to): void
     {
+        $words = $this->rules->privateWords();
+        $rules = $this->rules->addedLines();
+        foreach ($words as $word) {
+            $rules[] = ['**', $word, 'a private word'];
+        }
+
+        // A message belongs to no path: only a rule for every path says something about it.
+        $messages = $this->repository->messages($from, $to, false);
+        foreach ($rules as [$patterns, $expression, $what]) {
+            if (in_array('**', (array) $patterns, true) && preg_match($expression, $messages) === 1) {
+                $this->red('new lines', null, $what . ' in the message of a commit');
+            }
+        }
+
         $known = null;
         foreach ($changes as $change) {
-            if ($change->status === 'D' || !$change->isText()) {
+            if ($change->status === 'D') {
+                continue;
+            }
+            foreach ($words as $word) {
+                if (preg_match($word, $change->path) === 1) {
+                    $this->red('new lines', $change->path, 'a private word in the name of a file');
+                }
+            }
+            if (!$change->isText()) {
                 continue;
             }
             $lines = $this->repository->addedLines($from, $to, $change->path);
             $text = implode("\n", $lines);
 
-            foreach ($this->rules->addedLines() as [$patterns, $expression, $what]) {
+            foreach ($rules as [$patterns, $expression, $what]) {
                 if (Rules::fits($patterns, $change->path) && preg_match($expression, $text) === 1) {
                     $this->red('new lines', $change->path, $what . ' in a new line');
                 }
@@ -310,7 +335,10 @@ final class Risk
 
     private function red(string $rule, ?string $path, string $what): string
     {
-        $this->reasons[] = ['class' => 'red', 'rule' => $rule, 'path' => $path, 'what' => $what];
+        $reason = ['class' => 'red', 'rule' => $rule, 'path' => $path, 'what' => $what];
+        if (!in_array($reason, $this->reasons, true)) {
+            $this->reasons[] = $reason;
+        }
 
         return 'red';
     }

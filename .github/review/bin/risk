@@ -12,7 +12,8 @@ declare(strict_types=1);
  * class, and with 2 when it could not: treat that like red.
  *
  * --private names a file outside of the repository with one regular expression in each line: words that must
- * not get into a public repository. A new line that holds one is red.
+ * not get into a public repository. A new line, the name of a file or the message of a commit that holds one
+ * is red.
  */
 
 use Runio\Review\Repository;

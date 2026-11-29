@@ -191,9 +191,9 @@ final class Rules
     }
 
     /**
-     * The same rules with more patterns for new lines: the words of a person or a machine that must not get
-     * into a public repository. They come from a file outside of it, with one regular expression in each
-     * line. An empty line and a line that starts with "#" say nothing.
+     * The same rules with private words: the words of a person or a machine that must not get into a public
+     * repository. They come from a file outside of it, with one regular expression in each line. An empty
+     * line and a line that starts with "#" say nothing.
      *
      * @param list<string> $lines the lines of that file
      */
@@ -209,10 +209,16 @@ final class Rules
                 // The word is private: the message names its line and not its text.
                 throw new Unreadable('line ' . ($number + 1) . ' of the private words is no regular expression');
             }
-            $data['addedLines'][] = ['**', $line, 'a private word'];
+            $data['privateWords'][] = $line;
         }
 
         return new self($data);
+    }
+
+    /** @return list<string> regular expressions for words that may stand nowhere in a pull request */
+    public function privateWords(): array
+    {
+        return $this->data['privateWords'] ?? [];
     }
 
     private static function isPattern(mixed $pattern): bool

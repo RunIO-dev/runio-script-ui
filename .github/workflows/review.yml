@@ -1,12 +1,10 @@
 name: Review
 
-# Sorts every pull request by risk and asks the two reviewers. When the risk is not red and both
-# reviewers approve, it merges the pull request once CI is green: but only while the repository
-# variable AUTO_MERGE is "on". Without it, the review only writes its answer.
+# Copy this file to .github/workflows/review.yml of a repository. It asks the review gate about every pull
+# request from a branch of this repository. See https://github.com/RunIO-dev/review-gate.
 #
-# pull_request_target runs this file, the tools and their rules as they are on main, never as the
-# pull request has them: a pull request cannot change the rules that judge it. Nothing of the pull
-# request is run. Its commits are fetched as data, and the tools read them out of git.
+# pull_request_target runs this file and the rules as they are on the default branch, never as the pull
+# request has them: a pull request cannot change what judges it.
 
 on:
   pull_request_target:
@@ -22,17 +20,13 @@ permissions:
 
 jobs:
   review:
+    # The gate looks for this name to leave its own run out when it waits for CI.
     name: Review by risk and by two reviewers
-    # Only branches of this repository: only people with write access can push them. A pull request
-    # from a fork would spend the plan of the maintainer, and gets no review here.
-    if: github.event.pull_request.head.repo.full_name == github.repository && !github.event.pull_request.draft
+    # Only branches of this repository: only people with write access can push them. A pull request from a
+    # fork would spend the plan of the maintainer, and gets no review here.
+    if: github.event.pull_request.head.repo.full_name == github.repository && !github.event.pull_request.draft && github.event.pull_request.base.ref == github.event.repository.default_branch
     runs-on: ubuntu-latest
     timeout-minutes: 75
-    env:
-      NUMBER: ${{ github.event.pull_request.number }}
-      BASE: ${{ github.event.pull_request.base.sha }}
-      HEAD: ${{ github.event.pull_request.head.sha }}
-      REPO: ${{ github.repository }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -40,79 +34,9 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Fetch the commits of the pull request as data
-        run: |
-          git fetch --no-tags origin "+refs/pull/$NUMBER/head:refs/review/head"
-          test "$(git rev-parse refs/review/head)" = "$HEAD"
-
-      - uses: shivammathur/setup-php@v2
+      - uses: RunIO-dev/review-gate@main
         with:
-          php-version: '8.4'
-          coverage: none
-
-      - name: Install the review tools
-        working-directory: .github/review
-        run: composer install --no-interaction --no-progress --no-dev
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-
-      - name: Install the program that runs the reviewers
-        run: npm install --global @anthropic-ai/claude-code@2.1.332
-
-      - name: Review
-        id: review
-        env:
-          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-        run: |
-          set +e
-          php .github/review/bin/review "$BASE" "$HEAD" --keep "$RUNNER_TEMP/review" > "$RUNNER_TEMP/answer.txt"
-          code=$?
-          set -e
-          echo "code=$code" >> "$GITHUB_OUTPUT"
-          {
-            echo '## Review'
-            echo
-            echo '```text'
-            head -c 60000 "$RUNNER_TEMP/answer.txt"
-            echo '```'
-          } > "$RUNNER_TEMP/comment.md"
-          cat "$RUNNER_TEMP/comment.md" >> "$GITHUB_STEP_SUMMARY"
-          cat "$RUNNER_TEMP/answer.txt"
-
-      - name: Get the token of the bot
-        id: bot
-        if: vars.REVIEW_APP_ID != ''
-        uses: actions/create-github-app-token@v3
-        with:
+          claude-token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           app-id: ${{ vars.REVIEW_APP_ID }}
-          private-key: ${{ secrets.REVIEW_APP_PRIVATE_KEY }}
-
-      - name: Write the answer into the pull request
-        if: steps.bot.outputs.token != ''
-        env:
-          GH_TOKEN: ${{ steps.bot.outputs.token }}
-        run: gh pr comment "$NUMBER" --repo "$REPO" --body-file "$RUNNER_TEMP/comment.md"
-
-      - name: Merge when CI is green
-        if: steps.review.outputs.code == '0' && vars.AUTO_MERGE == 'on' && steps.bot.outputs.token != ''
-        env:
-          GH_TOKEN: ${{ steps.bot.outputs.token }}
-        run: |
-          # The check "All checks" of CI, for exactly the commit that the reviewers saw.
-          for _ in $(seq 1 120); do
-            state=$(gh api "repos/$REPO/commits/$HEAD/check-runs?check_name=All%20checks" --jq '.check_runs[0] | (.status + " " + (.conclusion // ""))')
-            case "$state" in
-              "completed success") break ;;
-              completed*) echo "CI did not pass ($state): nothing is merged."; exit 0 ;;
-            esac
-            sleep 20
-          done
-          if [ "$state" != "completed success" ]; then
-            echo "CI did not finish in 40 minutes: nothing is merged."
-            exit 0
-          fi
-          # "sha" makes GitHub refuse the merge when the pull request got another commit meanwhile.
-          gh api -X PUT "repos/$REPO/pulls/$NUMBER/merge" -f merge_method=merge -f sha="$HEAD"
-          gh pr comment "$NUMBER" --repo "$REPO" --body "Merged without the maintainer: the risk is not red, both reviewers approve, and CI is green for $HEAD."
+          app-private-key: ${{ secrets.REVIEW_APP_PRIVATE_KEY }}
+          auto-merge: ${{ vars.AUTO_MERGE }}

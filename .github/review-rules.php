@@ -3,10 +3,11 @@
 declare(strict_types=1);
 
 /*
- * The rules of this repository for the risk script.
+ * The rules of this repository for the review gate (https://github.com/RunIO-dev/review-gate). They come before
+ * the defaults of the gate.
  *
- * The script reads this file from the copy that it runs from, never from the pull request that it judges.
- * A pull request that changes this file is red, like everything else below .github.
+ * The gate reads this file from main, never from the pull request that it judges. A pull request that changes
+ * this file is red, like everything else below .github.
  */
 
 // What a library for pages in a browser has no use for: other programs, other code, the network, the disk.
@@ -107,6 +108,8 @@ return [
         ['green', 'CHANGELOG.md', 'documents'],
         ['green', 'CONTRIBUTING.md', 'documents'],
         ['green', 'ROADMAP.md', 'documents'],
+        // Before the defaults of the gate: a path that no rule here names waits for the maintainer.
+        ['red', '**', 'no rule names this path'],
     ],
 
     // Test files. A test that was in one of them and is gone is red.
@@ -194,9 +197,9 @@ return [
     // The reviewers: fresh sessions of a model that can only read. A pull request needs the approval of each.
     // Each one gets the text for every review and then its own task. Two models: what one misses, the other
     // may see. The budget is in dollars as the program counts them, and the time is in seconds.
-    'everyReview' => 'briefs/every-review.md',
+    'everyReview' => '.github/review-briefs/every-review.md',
     'reviewers' => [
-        ['name' => 'correctness', 'brief' => 'briefs/correctness.md', 'model' => 'claude-opus-5-5', 'effort' => 'high', 'budget' => 4.0, 'seconds' => 1200],
-        ['name' => 'safety', 'brief' => 'briefs/safety.md', 'model' => 'claude-fable-5-2', 'effort' => 'high', 'budget' => 4.0, 'seconds' => 1200],
+        ['name' => 'correctness', 'brief' => '.github/review-briefs/correctness.md', 'model' => 'claude-opus-5-5', 'effort' => 'high', 'budget' => 4.0, 'seconds' => 1200],
+        ['name' => 'safety', 'brief' => '.github/review-briefs/safety.md', 'model' => 'claude-fable-5-2', 'effort' => 'high', 'budget' => 4.0, 'seconds' => 1200],
     ],
 ];

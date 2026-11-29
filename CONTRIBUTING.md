@@ -62,16 +62,8 @@ npm run build
 
 [`site/README.md`](site/README.md) says where each text of the website lives.
 
-## The review tools
+## The review gate
 
-Two commands look at a pull request before it is merged: `risk` sorts it by fixed rules, and `review` asks two reviewers. They have their own packages and their own tests:
+Every pull request from a branch of this repository is reviewed by the [review gate](https://github.com/RunIO-dev/review-gate): a script with fixed rules sorts it by risk, and two reviewers check it. The answer goes into the pull request. When the risk is not red, both approve and CI is green, the pull request merges without the maintainer. A pull request from a fork gets no such answer, and the maintainer reviews it.
 
-```bash
-cd .github/review
-composer install
-vendor/bin/phpunit
-```
-
-[`.github/review/README.md`](.github/review/README.md) says what they do and what they cannot do.
-
-On GitHub, the workflow "Review" runs both on every pull request from a branch of this repository and writes the answer into the pull request. A pull request from a fork gets no such answer, and the maintainer reviews it.
+The rules of this repository are in [`.github/review-rules.php`](.github/review-rules.php), and the texts for the reviewers in [`.github/review-briefs/`](.github/review-briefs/).

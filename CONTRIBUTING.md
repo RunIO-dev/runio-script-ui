@@ -73,3 +73,5 @@ vendor/bin/phpunit
 ```
 
 [`.github/review/README.md`](.github/review/README.md) says what they do and what they cannot do.
+
+On GitHub, the workflow "Review" runs both on every pull request from a branch of this repository and writes the answer into the pull request. A pull request from a fork gets no such answer, and the maintainer reviews it.

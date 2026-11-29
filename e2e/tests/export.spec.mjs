@@ -1,4 +1,4 @@
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { test, expect } from '@playwright/test';
 import { DEMO_DIR, markDocument, sameDocument, settled, watch } from './support.mjs';
@@ -16,7 +16,10 @@ const FILE = path.join(DEMO_DIR, 'var', 'export.json');
 const now = () => Math.floor(Date.now() / 1000);
 const save = async (job) => {
     await mkdir(path.dirname(FILE), { recursive: true });
-    await writeFile(FILE, JSON.stringify(job));
+    // Beside the file and then over it, as the tool writes it: a page that reads in the same
+    // moment never gets half a file, which it would take for no export at all.
+    await writeFile(FILE + '.test', JSON.stringify(job));
+    await rename(FILE + '.test', FILE);
 };
 const saved = async () => JSON.parse(await readFile(FILE, 'utf8'));
 
@@ -91,8 +94,9 @@ test('an export whose worker gave up says so in place of the bar, stands still a
 
     // A new export is one press away, and it does not fail unless somebody asks for that again.
     await expect(giveUp(page)).not.toBeChecked();
+    // Waiting or already running: a slow machine may get here after the three seconds of waiting.
     await page.getByRole('button', { name: 'Start a new export' }).click();
-    await expect(page.getByLabel('Waiting for a worker')).toBeVisible();
+    await expect(page.locator('#sui-body progress')).toBeVisible();
     await expect(failed(page)).toHaveCount(0);
     expect(await saved()).not.toHaveProperty('fails');
 });

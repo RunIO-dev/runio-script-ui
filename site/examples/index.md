@@ -83,7 +83,7 @@ Upload a CSV file, look at what it holds, and only then add the orders to the sh
 
 ### Export orders {#export}
 
-A task that takes half a minute: start it, watch how far it is, stop it, fetch the file. The page looks at the task every two seconds. The [fifth tutorial](/tutorials/long-task) walks through it.
+A task that takes half a minute: start it, watch how far it is, stop it, fetch the file. The page looks at the task every two seconds. A tick before the start lets the task fail half way, and the page then shows an error in place of the bar. The [fifth tutorial](/tutorials/long-task) walks through it.
 
 ![The export while it runs: a bar that is about a third full, the words "900 of 2,400 orders" beside it, and a button "Stop the export".](/shots/export.png){.shot}
 

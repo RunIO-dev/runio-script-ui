@@ -5,6 +5,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+- The export of the demo can fail. A box under its start, "Let the worker give up half way", lets the export end at 1,200 of 2,400 orders, and the tool then shows `error()` in place of the bar and offers no file. The tutorial on long tasks walks through those lines. The library itself is unchanged.
+
 ## [0.3.0] - 2026-11-29
 
 Help for AI assistants: the whole library on one page that ships with the package, lines that tell an assistant where the page is, and a trial that counts what the help is worth. The code of the library is the same as in 0.2.0, so a tool that runs today runs as before.

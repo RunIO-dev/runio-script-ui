@@ -188,7 +188,7 @@ const named = {
     'coupon.php': { 25: "if ($email !== '' && $customer === null)", 27: '}', 31: "if ($email === '')", 42: '}', 47: 'foreach ($coupons', 56: 'if (valid())', 60: '}' },
     '_config.php': { 17: '// Called for every button', 19: "'log' =>", 26: '},' },
     'archive.php': { 12: '$picked = table(', 13: 'Archive::page', 19: ');' },
-    'export.php': { 13: "'waiting' ||", 15: 'refresh(2)', 17: "'waiting'", 22: '}', 24: "button('Stop the export'", 27: '}', 41: "'Start the export'", 44: 'rerun();', 45: '}' },
+    'export.php': { 13: "'waiting' ||", 15: 'refresh(2)', 17: "'waiting'", 22: '}', 24: "button('Stop the export'", 27: '}', 37: "'failed'", 39: "error('The export failed", 44: '// Only the demo', 45: "checkbox('Let the worker give up", 47: "'Start the export'", 50: 'rerun();', 51: '}' },
 };
 for (const [file, lines] of Object.entries(named)) {
     const code = read(join(site, '../examples/tools', file)).split('\n');

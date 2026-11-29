@@ -17,6 +17,16 @@ final class Rules
     /** @param array<string, mixed> $data */
     public function __construct(private readonly array $data)
     {
+        // A pattern that PHP cannot read would find nothing, and the script would call that "nothing found".
+        $patterns = array_column($data['addedLines'] ?? [], 1);
+        foreach ($data['text'] ?? [] as $rule) {
+            array_push($patterns, ...array_values($rule['mayNotRise'] ?? []), ...array_values($rule['mayNotFall'] ?? []));
+        }
+        foreach ($patterns as $pattern) {
+            if (!self::isPattern($pattern)) {
+                throw new Unreadable('a pattern of the rules is no regular expression: ' . (is_string($pattern) ? $pattern : get_debug_type($pattern)));
+            }
+        }
     }
 
     public static function fromFile(string $file): self
@@ -182,17 +192,31 @@ final class Rules
 
     /**
      * The same rules with more patterns for new lines: the words of a person or a machine that must not get
-     * into a public repository. They come from a file outside of it.
+     * into a public repository. They come from a file outside of it, with one regular expression in each
+     * line. An empty line and a line that starts with "#" say nothing.
      *
-     * @param list<string> $expressions
+     * @param list<string> $lines the lines of that file
      */
-    public function withPrivateWords(array $expressions): self
+    public function withPrivateWords(array $lines): self
     {
         $data = $this->data;
-        foreach ($expressions as $expression) {
-            $data['addedLines'][] = ['**', $expression, 'a private word'];
+        foreach (array_values($lines) as $number => $line) {
+            $line = trim($line);
+            if ($line === '' || str_starts_with($line, '#')) {
+                continue;
+            }
+            if (!self::isPattern($line)) {
+                // The word is private: the message names its line and not its text.
+                throw new Unreadable('line ' . ($number + 1) . ' of the private words is no regular expression');
+            }
+            $data['addedLines'][] = ['**', $line, 'a private word'];
         }
 
         return new self($data);
+    }
+
+    private static function isPattern(mixed $pattern): bool
+    {
+        return is_string($pattern) && @preg_match($pattern, '') !== false;
     }
 }

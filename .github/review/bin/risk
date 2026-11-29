@@ -44,11 +44,11 @@ if (count($names) !== 2 || str_starts_with($names[0], '-') || str_starts_with($n
 try {
     $rules = Rules::fromFile($options['--rules']);
     if ($options['--private'] !== null) {
-        $words = is_file($options['--private']) ? file($options['--private'], FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) : false;
+        $words = is_file($options['--private']) ? file($options['--private'], FILE_IGNORE_NEW_LINES) : false;
         if ($words === false) {
             throw new Unreadable('the file of private words cannot be read');
         }
-        $rules = $rules->withPrivateWords(array_values(array_filter($words, static fn (string $line): bool => !str_starts_with($line, '#'))));
+        $rules = $rules->withPrivateWords($words);
     }
     $report = (new Risk(new Repository($options['--repo']), $rules))->assess($names[0], $names[1]);
 } catch (Unreadable $unreadable) {

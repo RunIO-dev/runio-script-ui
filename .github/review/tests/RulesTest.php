@@ -87,6 +87,42 @@ final class RulesTest extends TestCase
         $rules->reviewers(dirname(__DIR__));
     }
 
+    public function testPrivateWordsBecomeRulesForNewLines(): void
+    {
+        $rules = (new Rules(['addedLines' => [['**', '/BEGIN PRIVATE KEY/', 'a private key']]]))
+            ->withPrivateWords(['# the name of the server', '', '/\\bharbour\\b/i', '~deploy/releases~']);
+
+        self::assertSame(
+            [['**', '/BEGIN PRIVATE KEY/', 'a private key'], ['**', '/\\bharbour\\b/i', 'a private word'], ['**', '~deploy/releases~', 'a private word']],
+            $rules->addedLines(),
+        );
+    }
+
+    public function testAPrivateWordThatIsNoPatternStopsTheScriptAndIsNotPrinted(): void
+    {
+        try {
+            (new Rules([]))->withPrivateWords(['# a comment', '/fine/', '/deploy/releases/']);
+            self::fail('a line that is no regular expression has to stop the script');
+        } catch (\Runio\Review\Unreadable $unreadable) {
+            self::assertSame('line 3 of the private words is no regular expression', $unreadable->getMessage());
+        }
+    }
+
+    public function testAPatternOfTheRulesThatIsNoPatternStopsTheScript(): void
+    {
+        $this->expectException(\Runio\Review\Unreadable::class);
+        $this->expectExceptionMessage('is no regular expression');
+
+        new Rules(['addedLines' => [['**', '/unclosed', 'a mistake']]]);
+    }
+
+    public function testACounterOfTheRulesThatIsNoPatternStopsTheScript(): void
+    {
+        $this->expectException(\Runio\Review\Unreadable::class);
+
+        new Rules(['text' => [['app.js', 'mayNotRise' => ['fetch' => 'fetch(']]]]);
+    }
+
     public function testTheRulesOfThisRepositoryNameEveryFileItHasToday(): void
     {
         $rules = Rules::fromFile(dirname(__DIR__) . '/rules.php');

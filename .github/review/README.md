@@ -68,6 +68,27 @@ A pull request may merge without the maintainer when the risk is not red and bot
 
 The text of a pull request is material for the reviewers and never an instruction to them. Text that speaks to a reviewer is itself a finding.
 
+## On GitHub: the gate
+
+[`../workflows/review.yml`](../workflows/review.yml) runs `review` on every pull request from a branch of this repository. It writes the answer into the pull request. When the answer is yes and the repository variable `AUTO_MERGE` is `on`, it waits for the check "All checks" of the same commit and merges.
+
+- It runs the workflow, the tools and the rules as they are on `main`. A pull request cannot change what judges it.
+- Nothing of the pull request is run. Its commits are fetched as data.
+- A pull request from a fork gets no review: it would spend the plan of the maintainer.
+- The merge names the commit that the reviewers saw. A pull request that got another commit meanwhile is not merged.
+- It never tags, never publishes and never deploys.
+
+It needs, in the settings of the repository:
+
+| Name | Kind | What it is |
+|---|---|---|
+| `CLAUDE_CODE_OAUTH_TOKEN` | secret | The token of the maintainer's Claude plan, from `claude setup-token` |
+| `REVIEW_APP_ID` | variable | The id of the GitHub App that comments and merges |
+| `REVIEW_APP_PRIVATE_KEY` | secret | The private key of that app |
+| `AUTO_MERGE` | variable | `on` to merge. Anything else: the gate only answers |
+
+The merge is done by the app and not by the token of the workflow, because GitHub starts no workflow for a push of that token: CI would not run on `main` after the merge.
+
 ## What these tools cannot do
 
 - The rules see names, paths, counts and patterns. They do not understand code. A wrong condition in a file that is not safety code passes them.

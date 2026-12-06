@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Added
+- `Runio\ScriptUi\Testing\ToolTester` tries a tool in a unit test, without a browser and without a web server. `open()` runs a tool file the way `serve()` does, `fill()`, `upload()`, `tick()` and `press()` change the page as a user would, and `messages()`, `value()`, `rows()`, `download()` and `html()` read what came back. A field is found by its label and a button by its text. When the tool throws, the test fails with the class, the message and the line of the error. The README has an example and says what it cannot do.
 - The export of the demo can fail. A box under its start, "Let the worker give up half way", lets the export end at 1,200 of 2,400 orders, and the tool then shows `error()` in place of the bar and offers no file. The tutorial on long tasks walks through those lines. The library itself is unchanged.
 
 ## [0.3.0] - 2026-11-29

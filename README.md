@@ -629,7 +629,7 @@ The session needs room. What one tool keeps of its inputs is a few kilobytes as 
 
 **Another Content-Security-Policy.** The page brings its own. A browser applies every policy it gets, so a second one that your application adds to all its responses blocks the script and the styles of the page. Leave this route out of it.
 
-**What does not work.** `respond()` takes the request from PHP itself (`$_SERVER`, `$_GET`, `$_POST` and `$_FILES`). The test client of a framework does not fill those in, so a tool cannot be opened with `$client->request()` or `$this->get()`. `respond()` says so with an exception. Try a tool in a browser test. Servers that keep PHP running between requests, such as Laravel Octane, RoadRunner, Swoole and FrankenPHP in worker mode, are not supported.
+**What does not work.** `respond()` takes the request from PHP itself (`$_SERVER`, `$_GET`, `$_POST` and `$_FILES`). The test client of a framework does not fill those in, so a tool cannot be opened with `$client->request()` or `$this->get()`. `respond()` says so with an exception. Try a tool with `ToolTester` in a unit test (see below), or in a browser test. Servers that keep PHP running between requests, such as Laravel Octane, RoadRunner, Swoole and FrankenPHP in worker mode, are not supported.
 
 **What was tried.** Laravel 12 and 13 and Symfony 7.4 and 8.1, as they are after a fresh install, on PHP's built-in web server. The suite in [`e2e/frameworks`](e2e/frameworks) runs the same tools inside each of them. Not tried with a framework: php-fpm, Apache and nginx, Symfony's prod environment, and a user that comes from a database.
 
@@ -658,6 +658,46 @@ Runio\ScriptUi\serve(
 `configure()` takes the same two settings. `button(yes:, no:)` and `table(empty:)` still set a text for one place. A Hebrew title turns the page right to left as well; its built-in texts stay English until you pass Hebrew ones.
 
 Pages that are not a tool have no title to follow: the list of tools and pages such as "Not allowed" use `language:`, or else the language `name:` is written in.
+
+## Try a tool in a unit test
+
+`Runio\ScriptUi\Testing\ToolTester` runs a tool file the way `serve()` does, without a browser and without a web server, and reads the page that comes back the way a user reads it: a field by its label, a button by its text, a table by its headers. Every change runs the tool again, as it does in the browser. It works in PHPUnit, Pest or any other test runner: it only returns values, and your test checks them.
+
+```php
+use PHPUnit\Framework\TestCase;
+use Runio\ScriptUi\Testing\ToolTester;
+
+final class RefundTest extends TestCase
+{
+    public function testRefundsTheTickedOrder(): void
+    {
+        $tool = ToolTester::open(__DIR__ . '/../tools/refund.php', 'ava@example.com')
+            ->fill('Customer email', 'ava@example.com')
+            ->tick('1042')
+            ->press('Refund selected')
+            ->press('Yes');
+
+        $this->assertSame(['Refunded 1 order.'], $tool->messages('success'));
+    }
+}
+```
+
+| Method | What it does |
+|---|---|
+| `open(file, user)` | Opens the tool. `user` is what `user()` gives it; without it nobody is logged in. Each tester has a session of its own. |
+| `fill(label, value)` | Changes a field and runs the tool. A list or a group of round buttons takes the text of an option, a group of tick boxes a list of texts, a tick box `true` or `false`, a date `'2026-12-24'` or a `DateTimeInterface`, the rest a text or a number. |
+| `upload(label, file)` | Chooses a file, or a list of files, for a file field and sends it at once. The files are copied and stay where they are. |
+| `tick(rows, table)` | Ticks rows of a table and runs the tool. A row is named by a text that one of its cells holds, such as its id. `table` is the key of the table: `'table'` for the first one. |
+| `press(label)` | Presses a button by its text: a button of the tool, "Yes" or "Cancel" of its question, a tab, "Next" under a table, a header that sorts. |
+| `messages(kind)` | What `success()`, `info()`, `warning()` and `error()` said on the page, as a list of texts. Without `kind`, all of them. |
+| `value(label)` | What a field shows now. A list: the text of the chosen option. A group of tick boxes: a list of texts. A tick box: `true` or `false`. A file field: the names of its files. |
+| `rows(table)` | The rows the table shows on its page now: each cell by the header of its column, as text. |
+| `download()` | The file of the last action, as `['name' => …, 'type' => …, 'content' => …]`, or `null`. |
+| `html()` | The whole page, for anything else. |
+
+A field is found by its label, exactly as the tool wrote it, or by its key, and a button by its text or by the key of `button()`. The search box of a table is found by the key of the table and `:find`: `fill('table:find', 'Omar')`. A mistake in the test says what the page has: `No field on the page is called "Email". The fields are: "Name", "Status".` When the tool throws, the call that ran it throws a `RuntimeException` with the class, the message and the line of the error, so the test ends where the tool broke.
+
+What it does not do: it runs no JavaScript, so it sees no `refresh()` that runs by itself and nothing that the page script checks before it sends a file. A tool runs again on every action, as in the browser: a tool that declares a function or a class in its own file, or a helper that does so without `require_once`, ends the test with "Cannot redeclare". A tool that calls `exit` ends the test run. The `variables:` of `serve()` are not passed in. The limits of PHP for uploads (`upload_max_filesize`, `post_max_size`) are not simulated; the `maxSize:` and `types:` of the tool are.
 
 ## What the library does for safety
 

@@ -29,6 +29,9 @@ use Runio\ScriptUi\UploadFolder;
  * runs the tool again, as it does in the browser.
  *
  * Every tester has a session of its own, which lives as long as the tester.
+ *
+ * For tests only. It shows error details and takes files from any path, so it
+ * has no place in the code that answers a request.
  */
 final class ToolTester
 {
@@ -116,9 +119,7 @@ final class ToolTester
             $wanted = $isRadio ? [self::option($label, $value)] : array_map(static fn (mixed $one): string => self::option($label, $one), is_array($value) ? array_values($value) : [$value]);
             $offered = array_map(fn (\DOMElement $box): string => $this->text($box->parentNode ?? $box), $boxes);
             foreach ($wanted as $one) {
-                if (!in_array($one, $offered, true)) {
-                    throw new \LogicException(sprintf('"%s" has no option "%s". It has: %s.', $label, $one, self::listed($offered)));
-                }
+                self::assertOneOption($label, $one, $offered);
             }
             foreach ($boxes as $index => $box) {
                 self::tickIf($box, in_array($offered[$index], $wanted, true));
@@ -127,19 +128,20 @@ final class ToolTester
             $wanted = self::option($label, $value);
             $options = $this->nodes('.//option', $field);
             $offered = array_map(fn (\DOMElement $option): string => $this->text($option), $options);
-            if (!in_array($wanted, $offered, true)) {
-                throw new \LogicException(sprintf('"%s" has no option "%s". It has: %s.', $label, $wanted, self::listed($offered)));
-            }
+            self::assertOneOption($label, $wanted, $offered);
             foreach ($options as $index => $option) {
-                $offered[$index] === $wanted && !isset($chosen) ? $option->setAttribute('selected', 'selected') : $option->removeAttribute('selected');
-                $chosen ??= $offered[$index] === $wanted ? true : null;
+                $offered[$index] === $wanted ? $option->setAttribute('selected', 'selected') : $option->removeAttribute('selected');
             }
         } elseif ($field->tagName === 'textarea') {
-            $field->textContent = self::plain($label, $value);
+            // The page writes a line break after the opening tag, which a browser drops. So does submit().
+            $field->textContent = "\n" . self::plain($label, $value);
         } else {
             $type = strtolower($field->getAttribute('type'));
             if ($type === 'file') {
                 throw new \LogicException(sprintf('"%s" takes files. Hand them over with upload().', $label));
+            }
+            if ($type === 'date' && !is_string($value) && !$value instanceof \DateTimeInterface) {
+                throw new \InvalidArgumentException(sprintf('"%s" is a date: fill it with a text such as "2026-12-24" or a DateTimeInterface, not %s.', $label, get_debug_type($value)));
             }
             if ($type === 'checkbox') {
                 if (!is_bool($value)) {
@@ -214,15 +216,16 @@ final class ToolTester
             $wanted = (string) $wanted;
             $found = array_values(array_filter($lines, fn (\DOMElement $line): bool => in_array($wanted, $this->cells($line), true)));
             if ($found === []) {
-                throw new \LogicException(sprintf('No row on this page of the table "%s" holds "%s".', $table, $wanted));
+                throw new \LogicException(sprintf('No row on this page of the table "%s" holds "%s". A cell counts with the text it shows, such as "1,042" for 1042.', $table, $wanted));
             }
             if (count($found) > 1) {
                 throw new \LogicException(sprintf('%d rows of the table "%s" hold "%s". Name a text that only one row holds, such as its id.', count($found), $table, $wanted));
             }
             $box = $this->nodes('.//input[@type="checkbox"]', $found[0])[0] ?? null;
-            if ($box !== null) {
-                $box->setAttribute('checked', 'checked');
+            if ($box === null || $box->hasAttribute('disabled')) {
+                throw new \LogicException(sprintf('The row that holds "%s" cannot be ticked now: the page shows its box switched off.', $wanted));
             }
+            $box->setAttribute('checked', 'checked');
         }
 
         return $this->submit();
@@ -247,7 +250,7 @@ final class ToolTester
             throw new \LogicException(sprintf('No button on the page is called "%s". The buttons are: %s.', $label, self::listed($named)));
         }
         if (count($found) > 1) {
-            throw new \LogicException(sprintf('%d buttons on the page are called "%s". Press one by its key.', count($found), $label));
+            throw new \LogicException(sprintf('%d buttons on the page are called "%s". Give each button() a key: of its own, and press it by that key.', count($found), $label));
         }
 
         if ($found[0]->hasAttribute('disabled')) {
@@ -452,6 +455,9 @@ final class ToolTester
             parse_str((string) parse_url($location, PHP_URL_QUERY), $query);
             $response = $this->kernel->serve(new Request('GET', (string) parse_url($location, PHP_URL_PATH), $query, [], ['Host' => 'localhost']), $this->finder, '');
         }
+        if ($response->status === 303) {
+            throw new \LogicException(sprintf('The tool "%s" sent the browser on more than %d times in a row.', $this->id, self::MAX_REDIRECTS));
+        }
 
         $this->take($response);
     }
@@ -552,7 +558,7 @@ final class ToolTester
             throw new \LogicException(sprintf('No field on the page is called "%s". The fields are: %s.', $label, self::listed(array_values(array_unique($labels)))));
         }
         if (count($found) > 1) {
-            throw new \LogicException(sprintf('%d fields on the page are called "%s". Name the one you mean by its key.', count($found), $label));
+            throw new \LogicException(sprintf('%d fields on the page are called "%s". Give each field a key: of its own, and name it by that key.', count($found), $label));
         }
         if ($found[0]->hasAttribute('disabled')) {
             throw new \LogicException(sprintf('"%s" cannot be changed now: the page shows it switched off.', $label));
@@ -615,6 +621,18 @@ final class ToolTester
         }
 
         return (string) $value;
+    }
+
+    /** @param list<string> $offered */
+    private static function assertOneOption(string $label, string $wanted, array $offered): void
+    {
+        $count = count(array_keys($offered, $wanted, true));
+        if ($count === 0) {
+            throw new \LogicException(sprintf('"%s" has no option "%s". It has: %s.', $label, $wanted, self::listed($offered)));
+        }
+        if ($count > 1) {
+            throw new \LogicException(sprintf('%d options of "%s" are called "%s", so the test cannot tell them apart.', $count, $label, $wanted));
+        }
     }
 
     private static function tickIf(\DOMElement $box, bool $ticked): void

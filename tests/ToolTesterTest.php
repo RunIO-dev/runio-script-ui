@@ -385,4 +385,41 @@ final class ToolTesterTest extends TestCase
         self::assertSame([], $tool->messages('success'));
         self::assertStringNotContainsString('Refund 1 orders?', $tool->html());
     }
+
+    public function testATextWithALineBreakFirst(): void
+    {
+        $tool = ToolTester::open(self::TOOLS . '/greet.php')->fill('Name', 'Ava')->fill('Note', "\nfirst line empty")->press('Greet');
+
+        self::assertSame("\nfirst line empty", $tool->value('Note'));
+        self::assertContains("Note:\n\nfirst line empty", $tool->messages('info'));
+    }
+
+    public function testFieldsAndButtonsThatShareALabel(): void
+    {
+        $tool = ToolTester::open(self::TOOLS . '/twins.php')->fill('from', 'Amman')->fill('to', 'Berlin')->press('go-back');
+
+        self::assertSame(['From Berlin to Amman.'], $tool->messages('info'));
+
+        try {
+            $tool->fill('City', 'Cairo');
+            self::fail('A label of two fields has to be refused.');
+        } catch (\LogicException $refused) {
+            self::assertStringContainsString('2 fields on the page are called "City"', $refused->getMessage());
+        }
+
+        $this->expectException(\LogicException::class);
+        $this->expectExceptionMessage('2 buttons on the page are called "Go"');
+
+        $tool->press('Go');
+    }
+
+    public function testADateOfTheWrongKind(): void
+    {
+        $tool = ToolTester::open(self::TOOLS . '/greet.php');
+
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('"Day" is a date');
+
+        $tool->fill('Day', 20261224);
+    }
 }

@@ -31,7 +31,7 @@ Approved on 2026-11-28, in this order. The reasons for the order:
 
 ## In review
 
-- **R2: Try a tool in a unit test.** Fill inputs, press a button and read the messages from PHPUnit. Today a tool can only be tried in a browser test. Names: `Testing\ToolTester`, `Testing\ToolTester::open(file, user)`, `Testing\ToolTester::fill(label, value)`, `Testing\ToolTester::upload(label, file)`, `Testing\ToolTester::tick(rows, table)`, `Testing\ToolTester::press(label)`, `Testing\ToolTester::messages(kind)`, `Testing\ToolTester::value(label)`, `Testing\ToolTester::rows(table)`, `Testing\ToolTester::download()`, `Testing\ToolTester::html()`. Pull request: #PR.
+- **R2: Try a tool in a unit test.** Fill inputs, press a button and read the messages from PHPUnit. Today a tool can only be tried in a browser test. Names: `Testing\ToolTester`, `Testing\ToolTester::open(file, user)`, `Testing\ToolTester::fill(label, value)`, `Testing\ToolTester::upload(label, file)`, `Testing\ToolTester::tick(rows, table)`, `Testing\ToolTester::press(label)`, `Testing\ToolTester::messages(kind)`, `Testing\ToolTester::value(label)`, `Testing\ToolTester::rows(table)`, `Testing\ToolTester::download()`, `Testing\ToolTester::html()`. Pull request: #11.
 
 ## Proposed
 

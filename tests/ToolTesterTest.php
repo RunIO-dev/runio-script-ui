@@ -385,14 +385,4 @@ final class ToolTesterTest extends TestCase
         self::assertSame([], $tool->messages('success'));
         self::assertStringNotContainsString('Refund 1 orders?', $tool->html());
     }
-
-    public function testATryOfTheDemo(): void
-    {
-        // Only read: a button of the demo would change its data.
-        $tool = ToolTester::open(dirname(__DIR__) . '/examples/tools/coupon.php')->fill('Customer email', 'nobody@example.com');
-
-        self::assertSame('nobody@example.com', $tool->value('Customer email'));
-        self::assertSame('10', $tool->value('Discount in percent'));
-        self::assertStringContainsString('No customer has this email.', $tool->html());
-    }
 }

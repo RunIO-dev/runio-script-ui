@@ -211,6 +211,24 @@ A tick stays when the user turns the page or sorts, so the rows you get back can
 
 The search only hides rows. A ticked row that it hides is not returned, so a button never acts on a row that is not in the list on screen. The line under the table says how many ticked rows are hidden, and each is ticked again as soon as the search shows it. Ticks also wait while a filter of your tool leaves the table without rows.
 
+### A button in every row
+
+```php
+table($orders, rowButtons: [
+    'Ship' => function (array $order) use ($shop): void {
+        $shop->ship($order['id']);
+        success('Marked order ' . $order['id'] . ' as shipped.');
+        rerun();
+    },
+]);
+```
+
+`rowButtons:` puts one button for each label into every row. A click calls its function once, with the row exactly as you passed it in, in the run that the click started. The function runs right after the table is drawn, so what it says shows under the table. The table still shows the rows from before the click: when the function changes them, call `rerun()` in it, and the table shows what is left. The demo "Ship orders" does that.
+
+The button names its row the way a tick box does: by the `id` column, or by what is in a row without one, never by its place on the page. It only acts on a row of the list: one that the search leaves, or for a table that reads its pages through a function, one of the page on the screen. A row that is gone since the page was drawn, because somebody else shipped it, is not acted on, and the line under the table says so.
+
+A press goes to the log like a button, with the label as `action`, the key of the table and the label as `key` (`table:ship`) and the row in `row`: its id, or its place (`#3`) when it has none. A screen reader hears "Ship, row 1042". A button in a row cannot ask first and has no style. For work that cannot be undone, let the user tick rows and put a `button()` with `confirm:` under the table.
+
 ### Tables that are too long to pass in
 
 <!-- #region big-table -->
@@ -508,7 +526,7 @@ Runio\ScriptUi\serve(
 );
 ```
 
-An entry is an array with `time`, `user`, `tool`, `action` (the label of the button), `key`, `confirmed`, `inputs`, `error`, `field_errors` and `download`. `field_errors` holds what the page said is wrong in that run, by the key of the input: the messages of `field_error()`, and those of a file field that turned a file down. When it is not empty, the button most likely did not do its work. `inputs` holds what every input of the page returned in that run, by key. Not every value is a text: a tick box gives `true` or `false`, `multiselect()` a list of options, a table the ids of its ticked rows, and a file field the name, the size and the SHA-256 of the file. Turn the entry into JSON if your log takes one line of text.
+An entry is an array with `time`, `user`, `tool`, `action` (the label of the button), `key`, `confirmed`, `row` (for a button in a row of a table: the id of that row, else `null`), `inputs`, `error`, `field_errors` and `download`. `field_errors` holds what the page said is wrong in that run, by the key of the input: the messages of `field_error()`, and those of a file field that turned a file down. When it is not empty, the button most likely did not do its work. `inputs` holds what every input of the page returned in that run, by key. Not every value is a text: a tick box gives `true` or `false`, `multiselect()` a list of options, a table the ids of its ticked rows, and a file field the name, the size and the SHA-256 of the file. Turn the entry into JSON if your log takes one line of text.
 
 Every PHP file in the folder becomes a tool, listed on an index page. The first comment in a file is its title, more comment lines are its description. Files that start with `_` are helpers and are never served.
 
@@ -688,7 +706,7 @@ final class RefundTest extends TestCase
 | `fill(label, value)` | Changes a field and runs the tool. A list or a group of round buttons takes the text of an option, a group of tick boxes a list of texts, a tick box `true` or `false`, a date `'2026-12-24'` or a `DateTimeInterface`, the rest a text or a number. |
 | `upload(label, file)` | Chooses a file, or a list of files, for a file field and sends it at once. The files are copied and stay where they are. |
 | `tick(rows, table)` | Ticks rows of a table and runs the tool. A row is named by a text that one of its cells holds, such as its id. `table` is the key of the table: `'table'` for the first one. |
-| `press(label)` | Presses a button by its text: a button of the tool, "Yes" or "Cancel" of its question, a tab, "Next" under a table, a header that sorts. |
+| `press(label)` | Presses a button by its text: a button of the tool, "Yes" or "Cancel" of its question, a tab, "Next" under a table, a header that sorts. A button in a row of a table is pressed by what a screen reader hears: `press('Ship, row 1042')`. |
 | `messages(kind)` | What `success()`, `info()`, `warning()` and `error()` said on the page, as a list of texts. Without `kind`, all of them. |
 | `value(label)` | What a field shows now. A list: the text of the chosen option. A group of tick boxes: a list of texts. A tick box: `true` or `false`. A file field: the names of its files. |
 | `rows(table)` | The rows the table shows on its page now: each cell by the header of its column, as text. |
@@ -712,7 +730,7 @@ What it does not do: it runs no JavaScript, so it sees no `refresh()` that runs 
 - **A download is a file, never a page.** It is sent with the order to save it, never as HTML or a script, and it may do nothing if it is opened in the browser after all. Its name is made safe, also when it contains something a user typed. In CSV that the library writes, formula cells are defused. Every download goes to the log with the name and the size of the file. When the log cannot be written (the `log` callback throws or returns false), the file is not sent.
 - **An uploaded file is out of reach.** It lies under a random name that says nothing about it, in a folder that only the PHP user reads. (That holds for the library's own folder on Linux and macOS. A folder you name with `uploads:` is as closed as you made it.) The page names it by a random handle that is not that name and only counts for the session, the tool and the field the file was uploaded to. No request can name a path, a file of another user or a file of another tool. The name the user gave is cleaned before it is shown or logged, and it is never used on the disk. The library does not serve uploads and does not run them.
 - **A page that refreshes changes nothing.** A run that the page starts by itself presses no button, takes no file and saves nothing, whatever its request says. It needs the token of the form like every other run.
-- **Selections come from your data.** `table()` returns rows from the array you passed in. The browser only says which rows are ticked, and a tick never moves to another row or another table. A row that the search of a table hides is not returned, and the search reads only the columns that are shown.
+- **Selections come from your data.** `table()` returns rows from the array you passed in. The browser only says which rows are ticked, and a tick never moves to another row or another table. A button in a row hands its function a row of your data that is in the list on screen, and a press never counts for a row of another table. A row that the search of a table hides is not returned, and the search reads only the columns that are shown.
 - **A query gets nothing straight from the browser.** A table that reads its pages through a function hands that function a search text to bind as a parameter, a sort value out of your own `sortable:` list, and a limit and an offset that are whole numbers. A form cannot name another column, and a page that is not there ends at one that is.
 - **A column you leave out stays out.** What a table puts into the page about a row, besides the cells it shows, is made with a secret that never leaves the session. Neither the id of a row nor a column you left out with `columns:` can be read from the page, or guessed by trying values against it.
 - **Files are found by listing the folder.** An address can never point outside it.

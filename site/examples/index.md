@@ -39,9 +39,9 @@ A form that checks what was typed, and says under each field what is wrong with 
 
 ### Ship orders {#ship}
 
-All paid orders, ten on a page, with a search over all of them. A tick stays when the page of the table is turned, so one press can ship orders from several pages.
+All paid orders, ten on a page, with a search over all of them. The button in a row ships that one order. A tick stays when the page of the table is turned, so one press can ship orders from several pages.
 
-![The tool "Ship orders": a search box, a table of paid orders with a tick box in every row, and the pages of the table under it.](/shots/ship.png){.shot .cut}
+![The tool "Ship orders": a search box, a table of paid orders with a tick box and a Ship button in every row, and the pages of the table under it.](/shots/ship.png){.shot .cut}
 
 ::: details The source: examples/tools/ship.php
 <<< @/../examples/tools/ship.php

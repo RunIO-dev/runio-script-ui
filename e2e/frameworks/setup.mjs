@@ -38,7 +38,19 @@ function create(name, skeleton, ...more) {
 
     rmSync(folder, { recursive: true, force: true });
     mkdirSync(APPS_DIR, { recursive: true });
-    composer(APPS_DIR, 'create-project', '--no-progress', `${skeleton}:${wanted[name]}`, name);
+    composer(APPS_DIR, 'create-project', '--no-progress', '--no-install', '--no-scripts', `${skeleton}:${wanted[name]}`, name);
+    // The tools that a skeleton brings for its own development (code style, its tests) are not
+    // needed here, and they may decide which PHP the application runs on. In December 2026 the
+    // only versions of laravel/pint that Composer would install for Laravel 12 asked for PHP 8.3.
+    const manifest = join(folder, 'composer.json');
+    const json = JSON.parse(readFileSync(manifest, 'utf8'));
+    delete json['require-dev'];
+    writeFileSync(manifest, `${JSON.stringify(json, null, 4)}\n`);
+    // What create-project runs around the install: .env before it, the key of the application after it.
+    const run = (event) => json.scripts?.[event] && composer(folder, 'run-script', event);
+    run('post-root-package-install');
+    composer(folder, 'install', '--no-progress');
+    run('post-create-project-cmd');
     for (const packages of more) {
         composer(folder, 'require', '--no-progress', ...packages);
     }

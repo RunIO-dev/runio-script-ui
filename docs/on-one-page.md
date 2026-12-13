@@ -100,11 +100,12 @@ valid(): bool  // true while nothing was found wrong with an input in this run
 Tables and charts:
 
 ```php
-table(iterable|\Closure $rows, bool $selectable = false, ?array $columns = null, ?string $key = null, string $rowKey = 'id', int $pageSize = 25, bool $search = false, ?string $empty = null, ?array $sortable = null, ?\Closure $count = null): array
+table(iterable|\Closure $rows, bool $selectable = false, ?array $columns = null, ?string $key = null, string $rowKey = 'id', int $pageSize = 25, bool $search = false, ?string $empty = null, ?array $sortable = null, ?\Closure $count = null, ?array $rowButtons = null): array
     // $rows: arrays or objects, as a query returns them. A header sorts, and a long table has pages.
-    // $selectable: a tick box in every row. The ticked rows come back, so give every row an 'id' (or name that column with $rowKey).
+    // $selectable: a tick box in every row. The ticked rows come back: rows need an 'id', or name it with $rowKey.
     // $columns: ['id', 'total'] chooses columns, ['id' => 'Order'] also renames them. $search: a search box. $empty: what to say without rows.
-    // Above some 20,000 rows pass a function in place of the rows, with $sortable and $count: see the README.
+    // Above some 20,000 rows pass a function for the rows, with $sortable and $count: see the README.
+    // $rowButtons: ['Refund' => fn ($row) => ...], a button in every row.
 chart(iterable $rows, string $x, string|array $y, string $type = 'bar', ?string $title = null, int $height = 240, bool $data = true): void
     // $x: the column with the labels. $y: the column with the numbers, or several: ['orders' => 'Orders', 'refunds' => 'Refunds'].
     // $type: 'bar' or 'line'
@@ -273,7 +274,7 @@ A function that is not on this page does not exist. This is what people look for
 - Nothing draws HTML, Markdown or a picture: no `html()`, `markdown()` or `image()`.
 - Nothing keeps a value between runs but the inputs and your own storage: no `state()` and no `session()`.
 - No `form()` that collects inputs and sends them together. Every changed input runs the script, and a text field does when the user presses Enter or leaves it.
-- No button inside a row of a table. Let the user tick rows and put the button under the table, or draw one button for each row in a loop.
+- A row button cannot ask first: for a refund, tick rows and use `confirm:`.
 - No `redirect()`, no `sidebar()`, no dialog besides `confirm:`, no theme and no CSS of your own.
 - No `slider()`, no input for a time or a password, and no way to switch an input or a button off: leave it out instead.
 - Charts are bar and line charts.

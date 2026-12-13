@@ -20,6 +20,8 @@ foreach (is_file($file) ? array_reverse(file($file, FILE_IGNORE_NEW_LINES | FILE
             'user' => $entry['user'] ?? 'local',
             'tool' => $entry['tool'],
             'action' => $entry['action'],
+            // The row of a button in a row of a table.
+            'row' => $entry['row'] ?? null,
             'confirmed' => $entry['confirmed'],
             'file' => $entry['download']['file'] ?? null,
             'inputs' => $entry['inputs'],

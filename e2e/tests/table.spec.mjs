@@ -101,6 +101,35 @@ test('a tick stays when the page changes, and the button gets the rows of all pa
     await expect(entry).toContainText(onSecondPage);
 });
 
+test('the button in a row ships that order alone, and the focus stays in the table', async ({ page }) => {
+    await page.goto('/ship');
+    await markDocument(page);
+    const waiting = await outOf(foot(page));
+    await box(page, 1).click();
+    await expect(foot(page)).toContainText('1 selected');
+    const [first, second] = await column(page, 1);
+
+    const ship = rows(page).first().getByRole('button', { name: `Ship, row ${first}` });
+    await expect(ship).toHaveText('Ship');
+    await ship.focus();
+    await page.keyboard.press('Enter');
+
+    await expect(page.locator('#sui-body .sui-success')).toHaveText(`Marked order ${first} as shipped.`);
+    expect(await outOf(foot(page)), 'one order fewer is waiting').toBe(waiting - 1);
+    expect(await column(page, 1), 'the shipped order is gone from the list').not.toContain(first);
+    // The tick of the other order was not touched.
+    await expect(foot(page)).toContainText('1 selected');
+    await expect(rows(page).filter({ hasText: second }).locator('input[type="checkbox"]')).toBeChecked();
+    // The button and its row are gone: the focus is on the frame of the table, not lost.
+    await expect(page.locator('[id="w-table"]')).toBeFocused();
+    expect(await sameDocument(page), 'no page load').toBe(true);
+
+    await page.goto('/audit');
+    // The newest entry comes first: the action, and the row it was pressed in.
+    expect((await column(page, 3))[0]).toBe('Ship');
+    expect((await column(page, 4))[0]).toBe(first);
+});
+
 test('a filter of the tool brings the table back to its first page', async ({ page }) => {
     await page.goto('/orders-ar');
     await next(page).click();
@@ -388,6 +417,16 @@ test.describe('without JavaScript', () => {
 
         await clear(page).click();
         await expect(ticked(page)).toHaveCount(0);
+    });
+
+    test('the button in a row works as a plain form post', async ({ page }) => {
+        await page.goto('/ship');
+        const [first] = await column(page, 1);
+
+        await rows(page).first().getByRole('button', { name: `Ship, row ${first}` }).click();
+
+        await expect(page.locator('#sui-body .sui-success')).toHaveText(`Marked order ${first} as shipped.`);
+        expect(await column(page, 1)).not.toContain(first);
     });
 
     test('the search works with the Enter key', async ({ page }) => {

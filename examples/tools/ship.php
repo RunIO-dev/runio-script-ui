@@ -1,6 +1,6 @@
 <?php
 // Ship orders
-// Search the paid orders or go through them page by page, tick the ones that left the warehouse, confirm.
+// Search the paid orders or go through them page by page. Ship one with the button in its row, or tick several and confirm.
 
 require_once __DIR__ . '/_shop.php';
 
@@ -27,6 +27,15 @@ $picked = table(
     columns: ['id' => 'Order', 'created_at' => 'Placed on', 'customer' => 'Customer', 'items' => 'Items', 'total' => 'Total'],
     pageSize: 10,
     search: true,
+    // One order: the button in its row. The function gets the row, exactly as $shop returned it.
+    rowButtons: [
+        'Ship' => function (array $order) use ($shop): void {
+            $shop->ship($order['id']);
+            success('Marked order ' . $order['id'] . ' as shipped.');
+            // The table above still shows the order. Run again, and it is gone.
+            rerun();
+        },
+    ],
 );
 
 $count = count($picked) === 1 ? '1 order' : count($picked) . ' orders';

@@ -949,6 +949,8 @@ final class Kernel
                 'action' => $action['label'],
                 'key' => $action['key'],
                 'confirmed' => $action['confirmed'],
+                // For a button in a row of a table: the id of that row, or its place ("#3") when it has none.
+                'row' => $action['row'],
                 'inputs' => $page->values(),
                 'error' => $page->failure()?->getMessage(),
                 // What the page said is wrong with its inputs: the messages by the key of

@@ -939,6 +939,25 @@ fieldset.sui-field {
   vertical-align: middle;
 }
 
+/* The buttons in a row: smaller than the buttons of the page, and side by side. */
+.sui-table .sui-row-actions {
+  /* Holds its hidden header inside the frame, which scrolls: else the page would. */
+  position: relative;
+  width: 1%;
+  padding-block: 5px;
+  vertical-align: middle;
+}
+
+.sui-btn-row {
+  min-height: 30px;
+  padding: 4px 10px;
+  font-size: 13px;
+}
+
+.sui-btn-row + .sui-btn-row {
+  margin-inline-start: 6px;
+}
+
 /*
  * The box in the header that ticks every row of the page. It is a button,
  * drawn like the tick boxes under it: empty, ticked, or with a line when only

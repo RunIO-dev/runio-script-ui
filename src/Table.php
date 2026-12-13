@@ -53,12 +53,16 @@ final class Table
      * @param list<mixed>                       $picked the ticked rows, exactly as they were passed in
      * @param list<string>|null                 $named  what the ticked rows are called in the log; null when there is nothing to tick
      * @param array<string,string|list<string>> $keep   what the next page view starts from: the internal field => its value for this table
+     * @param array{button: int, row: mixed, name: string}|null $pressed the row button that started this run: its place in
+     *                                                                   the list of buttons, its row exactly as it was passed
+     *                                                                   in, and what the row is called in the log
      */
     private function __construct(
         public readonly string $html,
         public readonly array $picked = [],
         public readonly ?array $named = null,
         public readonly array $keep = [],
+        public readonly ?array $pressed = null,
     ) {
     }
 
@@ -71,6 +75,7 @@ final class Table
      * @param string                      $secret        a secret of the session that no page and no form ever holds
      * @param array<array-key,mixed>|null $sortable      with a function: the columns whose headers sort
      * @param \Closure|null               $count         with a function: says how many rows there are for a search
+     * @param list<array{label: string, slug: string}> $buttons the buttons in every row, in their order
      */
     public static function draw(
         string $key,
@@ -88,6 +93,7 @@ final class Table
         Texts $texts,
         ?array $sortable = null,
         ?\Closure $count = null,
+        array $buttons = [],
     ): self {
         if ($pageSize < 1 || $pageSize > self::MAX_PAGE_SIZE) {
             throw new \InvalidArgumentException(sprintf('table(): pageSize has to be between 1 and %d.', self::MAX_PAGE_SIZE));
@@ -98,7 +104,7 @@ final class Table
         }
 
         if ($rows instanceof \Closure) {
-            return self::paged($key, $rows, $count, self::sortable($sortable), $selectable, $columns, $rowKey, $pageSize, $search, $empty, $in, $click, $inputsChanged, $secret, $texts);
+            return self::paged($key, $rows, $count, self::sortable($sortable), $selectable, $columns, $rowKey, $pageSize, $search, $empty, $in, $click, $inputsChanged, $secret, $texts, $buttons);
         }
         if ($sortable !== null || $count !== null) {
             throw new \InvalidArgumentException('table(): sortable: and count: go with a function that returns one page of rows. A table that gets all its rows sorts every column and counts them itself.');
@@ -144,6 +150,9 @@ final class Table
                 $hidden .= self::hidden('_kept', $key, Text::json($waiting, false));
             }
 
+            // A row button of a row that is not there any more.
+            $hidden .= self::goneNote(self::press($key, $click, $buttons, [], [])[1], $texts);
+
             return new self('<p class="sui-empty" dir="auto">' . Text::e($empty ?? $texts->get('table.empty')) . '</p>' . $hidden, keep: $keep);
         }
 
@@ -180,7 +189,12 @@ final class Table
                 : self::ticked(self::wanted($key, $in), $ids, $positions, $listed);
         }
 
+        // A press of a row button counts for a row of the list: one that the search leaves.
+        $wires = $buttons === [] ? [] : self::buttonWires($key, $records, $rowKey, $secret, 0);
+        [$press, $gone] = self::press($key, $click, $buttons, $wires, array_fill_keys($order, true));
+
         if ($total === 0) {
+            $hidden .= self::goneNote($gone, $texts);
             if ($parked !== []) {
                 $keep['_sel'] = $parked;
                 $hidden .= self::hidden('_kept', $key, Text::json($parked, false));
@@ -250,6 +264,7 @@ final class Table
         foreach (array_keys($chosen) as $index) {
             $picked[] = $originals[$index];
         }
+        $pressed = $press === null ? null : ['button' => $press['button'], 'row' => $originals[$press['index']], 'name' => $wires[$press['index']]['name']];
 
         $status = $pages > 1
             ? $texts->get('table.range', [
@@ -273,10 +288,11 @@ final class Table
         $html = '<div class="sui-table-block">'
             . $box
             // Every column sorts, and its header says so with its own number.
-            . self::grid($key, $fields, $records, $visible, $first, $ids, $chosen, array_keys($fields), $sort, $selectable, $rowKey, $texts)
+            . self::grid($key, $fields, $records, $visible, $first, $ids, $chosen, array_keys($fields), $sort, $selectable, $rowKey, $texts, $buttons, $wires)
             . '<div class="sui-table-bar">'
             // The page script reads this line to people who use a screen reader.
             . '<p class="sui-table-foot" data-sui-status>' . Text::e($status) . '</p>'
+            . self::goneNote($gone, $texts)
             // Ticks on other pages and behind the search cannot be unticked one by one.
             . ($chosen === [] && $parked === [] ? '' : self::clearButton($key, $texts))
             . ($tooMany ? '<p class="sui-table-limit" data-sui-status>' . Text::e($texts->get('table.selected_max', ['count' => $texts->number(self::MAX_SELECTED)])) . '</p>' : '')
@@ -285,7 +301,7 @@ final class Table
             . $hidden
             . '</div>';
 
-        return new self($html, $picked, $named, $keep);
+        return new self($html, $picked, $named, $keep, $pressed);
     }
 
     /**
@@ -305,6 +321,7 @@ final class Table
      * @param list<array{field: string, by: string}> $sortable see sortable()
      * @param array<array-key,mixed>|null            $columns
      * @param array<array-key,mixed>                 $in
+     * @param list<array{label: string, slug: string}> $buttons
      */
     private static function paged(
         string $key,
@@ -322,6 +339,7 @@ final class Table
         bool $inputsChanged,
         string $secret,
         Texts $texts,
+        array $buttons = [],
     ): self {
         $keep = [];
         $hidden = '';
@@ -388,7 +406,7 @@ final class Table
 
         if ($records === []) {
             // No row is left to be ticked: see $left further down.
-            $note = self::unselected($turned ? count($wanted) : 0, $texts);
+            $note = self::unselected($turned ? count($wanted) : 0, $texts) . self::goneNote(self::press($key, $click, $buttons, [], [])[1], $texts);
             if ($query === '') {
                 $none = '<p class="sui-empty" dir="auto">' . Text::e($empty ?? $texts->get('table.empty')) . '</p>';
 
@@ -464,6 +482,11 @@ final class Table
             $picked[] = $originals[$index];
         }
 
+        // The table knows the rows of this page and no other. A row button counts for one of them.
+        $wires = $buttons === [] ? [] : self::buttonWires($key, $records, $rowKey, $secret, $first);
+        [$press, $gone] = self::press($key, $click, $buttons, $wires, array_fill_keys($visible, true));
+        $pressed = $press === null ? null : ['button' => $press['button'], 'row' => $originals[$press['index']], 'name' => $wires[$press['index']]['name']];
+
         $range = ['from' => $texts->number($first + 1), 'to' => $texts->number($first + count($records))];
         $status = match (true) {
             $pages !== null && $pages > 1 => $texts->get('table.range', $range + ['count' => $texts->number((int) $counted)]),
@@ -480,9 +503,10 @@ final class Table
         return new self(
             '<div class="sui-table-block">'
                 . $box
-                . self::grid($key, $fields, $records, $visible, $first, $ids, $chosen, $sends, $sort, $selectable, $rowKey, $texts)
+                . self::grid($key, $fields, $records, $visible, $first, $ids, $chosen, $sends, $sort, $selectable, $rowKey, $texts, $buttons, $wires)
                 . '<div class="sui-table-bar">'
                 . '<p class="sui-table-foot" data-sui-status>' . Text::e($status) . '</p>'
+                . self::goneNote($gone, $texts)
                 . ($chosen === [] ? '' : self::clearButton($key, $texts))
                 . self::unselected($left, $texts)
                 . ($page > 1 || $more ? self::pager($key, $page, $pages, $more, $texts) : '')
@@ -492,6 +516,7 @@ final class Table
             $picked,
             $named,
             $keep,
+            $pressed,
         );
     }
 
@@ -1062,8 +1087,10 @@ final class Table
      * @param array<int,int>                               $sends   the columns whose headers sort: the column => the number its header sends
      * @param array{int, string}|null                      $sort    the number that the header of the sorted column sends, and "asc" or "desc"
      * @param string                                       $rowKey  the id column
+     * @param list<array{label: string, slug: string}>     $buttons the buttons in every row
+     * @param array<int,array{wire: string, name: string}> $wires   what the buttons of each row send: see buttonWires()
      */
-    private static function grid(string $key, array $fields, array $records, array $visible, int $first, array $ids, array $chosen, array $sends, ?array $sort, bool $selectable, string $rowKey, Texts $texts): string
+    private static function grid(string $key, array $fields, array $records, array $visible, int $first, array $ids, array $chosen, array $sends, ?array $sort, bool $selectable, string $rowKey, Texts $texts, array $buttons = [], array $wires = []): string
     {
         // A column of numbers is set to the right so the digits line up. All rows
         // decide, not only those of the page: a column must not jump between pages.
@@ -1093,7 +1120,10 @@ final class Table
 
         // The frame is named, so that the page script can put a wide table back where
         // the user moved it when the page is drawn again.
-        $html = '<div class="sui-table-wrap" data-sui-scroll="' . Text::e($key) . '"><table class="sui-table"><thead><tr>';
+        // A row button may take its row away. The focus then comes back to the frame of the table.
+        $html = '<div class="sui-table-wrap" data-sui-scroll="' . Text::e($key) . '"'
+            . ($buttons === [] ? '' : ' id="' . Text::e('w-' . $key) . '" tabindex="-1"')
+            . '><table class="sui-table"><thead><tr>';
         if ($selectable) {
             // A button that looks and reads like a tick box. A real tick box sends
             // nothing when it is unticked, so the server could not tell a click from none.
@@ -1116,17 +1146,20 @@ final class Table
                         . Text::e($field['label']) . '</button>')
                 . '</th>';
         }
+        if ($buttons !== []) {
+            $html .= '<th scope="col" class="sui-row-actions"><span class="sui-sr">' . Text::e($texts->get('table.actions')) . '</span></th>';
+        }
         $html .= '</tr></thead><tbody>';
 
         foreach ($visible as $position => $index) {
             $html .= '<tr' . (isset($chosen[$index]) ? ' class="sui-picked"' : '') . '>';
+            // A screen reader calls the box and the buttons of a row by the id of the row
+            // when the table shows the id, and else by the number of the row in the list.
+            $id = $idShown ? ($records[$index][$rowKey] ?? null) : null;
+            $called = !$selectable && $buttons === [] ? '' : (is_int($id) || is_float($id) || (is_string($id) && $id !== '')
+                ? self::cell($id)
+                : $texts->number($first + $position + 1));
             if ($selectable) {
-                // A screen reader calls the box by the id of its row when the table shows
-                // the id, and else by the number of the row in the list.
-                $id = $idShown ? ($records[$index][$rowKey] ?? null) : null;
-                $called = is_int($id) || is_float($id) || (is_string($id) && $id !== '')
-                    ? self::cell($id)
-                    : $texts->number($first + $position + 1);
                 $html .= '<td class="sui-pick"><input type="checkbox" id="' . Text::e('f-' . $key . ':' . $position) . '" name="' . Text::e('_sel[' . $key . '][]') . '" value="' . Text::e($ids[$index]['wire']) . '"'
                     . ' aria-label="' . Text::e($texts->get('table.select_row', ['row' => $called])) . '"' . (isset($chosen[$index]) ? ' checked' : '') . '></td>';
             }
@@ -1141,10 +1174,93 @@ final class Table
                     default => ' dir="auto"',
                 } . '>' . Text::e($text) . '</td>';
             }
+            if ($buttons !== []) {
+                $html .= '<td class="sui-row-actions">';
+                foreach ($buttons as $button) {
+                    $send = $key . ':row:' . $button['slug'] . ':' . $wires[$index]['wire'];
+                    $html .= '<button type="submit" class="sui-btn sui-btn-default sui-btn-row" id="' . Text::e('b-' . $send) . '"'
+                        . ' data-sui-return="' . Text::e('w-' . $key) . '" name="_click" value="' . Text::e($send) . '"'
+                        . ' aria-label="' . Text::e($texts->get('table.row_button', ['button' => $button['label'], 'row' => $called])) . '" dir="auto">'
+                        . Text::e($button['label']) . '</button>';
+                }
+                $html .= '</td>';
+            }
             $html .= '</tr>';
         }
 
         return $html . '</tbody></table></div>';
+    }
+
+    /**
+     * What the buttons of each row send, and what the row is called in the log.
+     *
+     * A row is known as for a tick (see rowIds()), but not by the columns that
+     * are shown: a table whose function returns rows with other columns on
+     * another page still knows the row. The fingerprint is made with the key
+     * of the table. A button acts, so a press in one table never counts for the
+     * same row in another table that is drawn in its place.
+     *
+     * @param list<array<array-key,mixed>> $records
+     * @param int                          $first   how many rows of the list come before these: a row without an id is
+     *                                              called by its place in the list
+     *
+     * @return array<int,array{wire: string, name: string}>
+     */
+    private static function buttonWires(string $key, array $records, string $rowKey, string $secret, int $first): array
+    {
+        $wires = [];
+        foreach (self::rowIds($records, $rowKey, [], $secret) as $index => $id) {
+            $value = $records[$index][$rowKey] ?? null;
+            $wires[$index] = [
+                'wire' => substr(hash_hmac('sha256', "button\0" . $key . "\0" . $id['wire'], $secret), 0, 20),
+                'name' => (is_string($value) && $value !== '') || is_int($value) || is_float($value) ? $id['name'] : '#' . ($first + $index + 1),
+            ];
+        }
+
+        return $wires;
+    }
+
+    /**
+     * Which row button started this run, and for which row.
+     *
+     * Only a row of $listed can be pressed for, whatever the form says. A press
+     * that names a button of this table and no such row is said on the page:
+     * the row was taken away since the page was drawn, or the search hides it.
+     *
+     * @param list<array{label: string, slug: string}>     $buttons
+     * @param array<int,array{wire: string, name: string}> $wires
+     * @param array<int,true>                              $listed the rows a button may act on
+     *
+     * @return array{array{button: int, index: int}|null, bool} the press, and whether it named a row that is not there
+     */
+    private static function press(string $key, string $click, array $buttons, array $wires, array $listed): array
+    {
+        if ($buttons === [] || preg_match('/^' . preg_quote($key, '/') . ':row:([^:]+):([0-9a-f]{20})$/Du', $click, $match) !== 1) {
+            return [null, false];
+        }
+
+        $button = null;
+        foreach ($buttons as $number => $one) {
+            if ($one['slug'] === $match[1]) {
+                $button = $number;
+            }
+        }
+        if ($button === null) {
+            return [null, false];
+        }
+
+        foreach ($wires as $index => $wire) {
+            if ($wire['wire'] === $match[2] && isset($listed[$index])) {
+                return [['button' => $button, 'index' => $index], false];
+            }
+        }
+
+        return [null, true];
+    }
+
+    private static function goneNote(bool $gone, Texts $texts): string
+    {
+        return $gone ? '<p class="sui-table-unselected sui-row-gone" data-sui-status dir="auto">' . Text::e($texts->get('table.row_gone')) . '</p>' : '';
     }
 
     /**

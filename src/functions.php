@@ -356,6 +356,13 @@ function valid(): bool
  *                                                The function only ever gets a value of this list, or null
  * @param \Closure|null               $count      with a function only: gets the search and returns how many rows there are.
  *                                                Without it the table shows no page count, only "Previous" and "Next"
+ * @param array<array-key,mixed>|null $rowButtons a button in every row: the label => the function it calls with the row,
+ *                                                exactly as it was passed in. ['Refund' => fn ($order) => $shop->refund($order['id'])].
+ *                                                The function runs in the run that the click started, right after the table is
+ *                                                drawn: call rerun() in it when it changes the rows. A row that the search
+ *                                                hides, or that is gone since the page was drawn, is not acted on. A press can come twice (a double
+ *                                                click): a function that changes the rows takes the row out of the list, so the
+ *                                                second press finds it gone
  *
  * @return list<mixed> the rows the user ticked on all pages of the list, exactly as they were passed in (always empty unless $selectable).
  *                     With a function: the ticked rows of the page on the screen, as the function returned them
@@ -371,8 +378,9 @@ function table(
     ?string $empty = null,
     ?array $sortable = null,
     ?\Closure $count = null,
+    ?array $rowButtons = null,
 ): array {
-    return Runtime::page()->table($rows, $selectable, $columns, $key, $rowKey, $pageSize, $search, $empty, $sortable, $count);
+    return Runtime::page()->table($rows, $selectable, $columns, $key, $rowKey, $pageSize, $search, $empty, $sortable, $count, $rowButtons);
 }
 
 /**

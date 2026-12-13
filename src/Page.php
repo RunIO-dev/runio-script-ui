@@ -80,8 +80,9 @@ final class Page
     private ?string $title = null;
 
     /**
-     * @var array{key: string, label: string, confirmed: bool, file: ?string}|null
-     *      the button that returned true, or the download that was asked for (then with the name of its file)
+     * @var array{key: string, label: string, confirmed: bool, file: ?string, row: ?string}|null
+     *      the button that returned true, or the download that was asked for (then with the name of its file),
+     *      or the button in a row of a table that was pressed (then with what its row is called)
      */
     private ?array $action = null;
 
@@ -773,13 +774,15 @@ final class Page
      * @param iterable<mixed>|\Closure    $rows     all rows, or a function that hands over one page of them
      * @param array<array-key,mixed>|null $columns
      * @param array<array-key,mixed>|null $sortable
+     * @param array<array-key,mixed>|null $rowButtons the label of each button in a row => the function it calls with the row
      *
      * @return list<mixed> the selected rows, exactly as they were passed in
      */
-    public function table(iterable|\Closure $rows, bool $selectable, ?array $columns, ?string $key, string $rowKey, int $pageSize, bool $search, ?string $empty, ?array $sortable = null, ?\Closure $count = null): array
+    public function table(iterable|\Closure $rows, bool $selectable, ?array $columns, ?string $key, string $rowKey, int $pageSize, bool $search, ?string $empty, ?array $sortable = null, ?\Closure $count = null, ?array $rowButtons = null): array
     {
+        [$buttons, $runs] = self::rowButtons($rowButtons ?? []);
         $key = $this->claimTable($key);
-        $table = Table::draw($key, $rows, $selectable, $columns, $rowKey, $pageSize, $search, $empty, $this->in, $this->click, $this->inputsChanged, $this->secret, $this->texts(), $sortable, $count);
+        $table = Table::draw($key, $rows, $selectable, $columns, $rowKey, $pageSize, $search, $empty, $this->in, $this->click, $this->inputsChanged, $this->secret, $this->texts(), $sortable, $count, $buttons);
 
         foreach ($table->keep as $name => $value) {
             $this->out[$name][$key] = $value;
@@ -789,7 +792,58 @@ final class Page
         }
         $this->add($table->html);
 
+        if ($table->pressed !== null) {
+            // Logged before the function runs, so that a function that fails is logged with its error.
+            $label = $buttons[$table->pressed['button']]['label'];
+            $this->action = ['key' => $key . ':' . $buttons[$table->pressed['button']]['slug'], 'label' => $label, 'confirmed' => false, 'file' => null, 'row' => $table->pressed['name']];
+            // What the function draws or says comes right under the table.
+            ($runs[$table->pressed['button']])($table->pressed['row']);
+        }
+
         return $table->picked;
+    }
+
+    /**
+     * The buttons in every row of a table, checked: a label and a function each.
+     *
+     * @param array<array-key,mixed> $rowButtons
+     *
+     * @return array{list<array{label: string, slug: string}>, list<callable>}
+     */
+    private static function rowButtons(array $rowButtons): array
+    {
+        $usage = "table(): rowButtons: takes a label and a function for every button: ['Refund' => fn (\$row) => ...].";
+        if ($rowButtons !== [] && array_is_list($rowButtons)) {
+            throw new \InvalidArgumentException($usage . ' These buttons have no labels.');
+        }
+
+        $buttons = [];
+        $runs = [];
+        $slugs = [];
+        foreach ($rowButtons as $label => $run) {
+            $label = (string) $label;
+            if (trim($label) === '') {
+                throw new \InvalidArgumentException($usage . ' A button needs a label.');
+            }
+            if (!self::isFunction($run)) {
+                throw new \InvalidArgumentException($usage . sprintf(' The button "%s" has no function.', $label) . (is_string($run) && is_callable($run) ? ' ' . self::NOT_A_NAME : ''));
+            }
+
+            $slug = Keys::slug($label);
+            if (isset($slugs[$slug])) {
+                throw new \InvalidArgumentException(sprintf(
+                    'table(): rowButtons: the buttons "%s" and "%s" would get the same key "%s". Give them labels that differ in more than capitals and signs.',
+                    $slugs[$slug],
+                    $label,
+                    $slug,
+                ));
+            }
+            $slugs[$slug] = $label;
+            $buttons[] = ['label' => $label, 'slug' => $slug];
+            $runs[] = $run;
+        }
+
+        return [$buttons, $runs];
     }
 
     /**
@@ -865,7 +919,7 @@ final class Page
         $this->add($html);
 
         if ($pressed) {
-            $this->action = ['key' => $key, 'label' => $label, 'confirmed' => $confirm !== null, 'file' => null];
+            $this->action = ['key' => $key, 'label' => $label, 'confirmed' => $confirm !== null, 'file' => null, 'row' => null];
         }
 
         return $pressed;
@@ -903,7 +957,7 @@ final class Page
         }
 
         // From here on this is an action. It goes to the log even when the file cannot be made.
-        $this->action = ['key' => $key, 'label' => $label, 'confirmed' => false, 'file' => $name];
+        $this->action = ['key' => $key, 'label' => $label, 'confirmed' => false, 'file' => $name, 'row' => null];
         $this->download = new Download($name, Download::body($content, $name));
 
         // The file is the answer, so the rest of the page is not needed.
@@ -1499,7 +1553,7 @@ final class Page
         return $this->rerun;
     }
 
-    /** @return array{key: string, label: string, confirmed: bool, file: ?string}|null */
+    /** @return array{key: string, label: string, confirmed: bool, file: ?string, row: ?string}|null */
     public function action(): ?array
     {
         return $this->action;

@@ -191,6 +191,26 @@ final class TableRowButtonsTest extends ToolTestCase
         );
     }
 
+    public function testASecondPressOfTheSameButtonFindsTheRowGoneWhenTheFunctionTookItOut(): void
+    {
+        // A double click sends the same press twice. The session lets one run at a time.
+        $rows = self::ORDERS;
+        $tool = function () use (&$rows): void {
+            table($rows, rowButtons: ['Ship' => function (array $order) use (&$rows): void {
+                $this->pressed[] = $order;
+                $rows = array_values(array_filter($rows, static fn (array $row): bool => $row['id'] !== $order['id']));
+            }]);
+        };
+        $button = $this->rowButton($this->get($tool), '1002', 'Ship');
+
+        $this->post($tool, ['_click' => $button]);
+        $second = $this->post($tool, ['_click' => $button]);
+
+        self::assertSame([self::ORDERS[1]], $this->pressed);
+        self::assertCount(1, $this->logged);
+        self::assertSame(1, $this->hits($second, '//p[contains(@class,"sui-row-gone")]'));
+    }
+
     public function testARowThatTheSearchHidesIsNotActedOn(): void
     {
         $tool = $this->refunds(search: true);
@@ -202,7 +222,7 @@ final class TableRowButtonsTest extends ToolTestCase
         self::assertSame([], $this->pressed);
     }
 
-    public function testARowOnAnotherPageCanStillBePressedWhileItIsInTheList(): void
+    public function testInATableOfAllRowsARowThatMovedToAnotherPageCanStillBePressed(): void
     {
         // The button was on the page when the user pressed it. A row that arrived
         // since may have pushed it to the next page: it is still the same row.
@@ -401,16 +421,19 @@ final class TableRowButtonsTest extends ToolTestCase
         self::assertSame(['done 1001'], $calls);
     }
 
-    public function testAnInputLeftOutOfARunDoesNotTakeOverAPress(): void
+    public function testThePressOfAnotherButtonCallsNoFunctionOfARow(): void
     {
-        // A button key that looks like a row button is no row button.
+        // Every run of a page with a table and another input or button runs table().
+        // Only a click on a button in a row calls the function of that button.
         $tool = function (): void {
             text('Note');
+            button('Save');
             table(self::ORDERS, rowButtons: ['Refund' => function (array $row): void {
                 $this->pressed[] = $row;
             }]);
         };
         $this->post($tool, ['_click' => 'note']);
+        $this->post($tool, ['_click' => 'save']);
 
         self::assertSame([], $this->pressed);
     }

@@ -227,7 +227,7 @@ table($orders, rowButtons: [
 
 The button names its row the way a tick box does: by the `id` column, or by what is in a row without one, never by its place on the page. It only acts on a row of the list: one that the search leaves, or for a table that reads its pages through a function, one of the page on the screen. A row that is gone since the page was drawn, because somebody else shipped it, is not acted on, and the line under the table says so.
 
-A press goes to the log like a button, with the label as `action`, the key of the table and the label as `key` (`table:ship`) and the row in `row`: its id, or its place (`#3`) when it has none. A screen reader hears "Ship, row 1042". A button in a row cannot ask first and has no style. For work that cannot be undone, let the user tick rows and put a `button()` with `confirm:` under the table.
+A press goes to the log like a button, with the label as `action`, the key of the table and the label as `key` (`table:ship`) and the row in `row`: its id, or its place when it has none (`#3`: the third of the rows you passed in, or of the list of a table that reads its pages through a function). `row` is the value from your data as it is. A press can come twice, after a double click: when the function takes the row out of the list, as shipping does here, the second press finds the row gone. A screen reader hears "Ship, row 1042". A button in a row cannot ask first and has no style. For work that cannot be undone, let the user tick rows and put a `button()` with `confirm:` under the table.
 
 ### Tables that are too long to pass in
 
@@ -526,7 +526,7 @@ Runio\ScriptUi\serve(
 );
 ```
 
-An entry is an array with `time`, `user`, `tool`, `action` (the label of the button), `key`, `confirmed`, `row` (for a button in a row of a table: the id of that row, else `null`), `inputs`, `error`, `field_errors` and `download`. `field_errors` holds what the page said is wrong in that run, by the key of the input: the messages of `field_error()`, and those of a file field that turned a file down. When it is not empty, the button most likely did not do its work. `inputs` holds what every input of the page returned in that run, by key. Not every value is a text: a tick box gives `true` or `false`, `multiselect()` a list of options, a table the ids of its ticked rows, and a file field the name, the size and the SHA-256 of the file. Turn the entry into JSON if your log takes one line of text.
+An entry is an array with `time`, `user`, `tool`, `action` (the label of the button), `key`, `confirmed`, `row` (for a button in a row of a table: the id of that row, or `#3` when it has none; `null` for every other button), `inputs`, `error`, `field_errors` and `download`. `field_errors` holds what the page said is wrong in that run, by the key of the input: the messages of `field_error()`, and those of a file field that turned a file down. When it is not empty, the button most likely did not do its work. `inputs` holds what every input of the page returned in that run, by key. Not every value is a text: a tick box gives `true` or `false`, `multiselect()` a list of options, a table the ids of its ticked rows, and a file field the name, the size and the SHA-256 of the file. Turn the entry into JSON if your log takes one line of text.
 
 Every PHP file in the folder becomes a tool, listed on an index page. The first comment in a file is its title, more comment lines are its description. Files that start with `_` are helpers and are never served.
 

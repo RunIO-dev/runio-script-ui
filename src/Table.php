@@ -1156,9 +1156,9 @@ final class Table
             // A screen reader calls the box and the buttons of a row by the id of the row
             // when the table shows the id, and else by the number of the row in the list.
             $id = $idShown ? ($records[$index][$rowKey] ?? null) : null;
-            $called = is_int($id) || is_float($id) || (is_string($id) && $id !== '')
+            $called = !$selectable && $buttons === [] ? '' : (is_int($id) || is_float($id) || (is_string($id) && $id !== '')
                 ? self::cell($id)
-                : $texts->number($first + $position + 1);
+                : $texts->number($first + $position + 1));
             if ($selectable) {
                 $html .= '<td class="sui-pick"><input type="checkbox" id="' . Text::e('f-' . $key . ':' . $position) . '" name="' . Text::e('_sel[' . $key . '][]') . '" value="' . Text::e($ids[$index]['wire']) . '"'
                     . ' aria-label="' . Text::e($texts->get('table.select_row', ['row' => $called])) . '"' . (isset($chosen[$index]) ? ' checked' : '') . '></td>';

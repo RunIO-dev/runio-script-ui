@@ -774,7 +774,6 @@ final class Page
      * @param iterable<mixed>|\Closure    $rows     all rows, or a function that hands over one page of them
      * @param array<array-key,mixed>|null $columns
      * @param array<array-key,mixed>|null $sortable
-     *
      * @param array<array-key,mixed>|null $rowButtons the label of each button in a row => the function it calls with the row
      *
      * @return list<mixed> the selected rows, exactly as they were passed in

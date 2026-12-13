@@ -941,6 +941,8 @@ fieldset.sui-field {
 
 /* The buttons in a row: smaller than the buttons of the page, and side by side. */
 .sui-table .sui-row-actions {
+  /* Holds its hidden header inside the frame, which scrolls: else the page would. */
+  position: relative;
   width: 1%;
   padding-block: 5px;
   vertical-align: middle;

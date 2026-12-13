@@ -30,7 +30,7 @@ Approved on 2026-11-28, in this order. The reasons for the order:
 
 ## In review
 
-- **R4: A button in every row of a table.** Today the user ticks a row and presses a button under the table. For one row that is a step too many. Names: `table(+rowButtons)`. Pull request: #PR.
+- **R4: A button in every row of a table.** Today the user ticks a row and presses a button under the table. For one row that is a step too many. Names: `table(+rowButtons)`. Pull request: #12.
 
 ## Proposed
 

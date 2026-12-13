@@ -422,4 +422,16 @@ final class ToolTesterTest extends TestCase
 
         $tool->fill('Day', 20261224);
     }
+
+    public function testPressesAButtonInARowByWhatItIsCalledForItsRow(): void
+    {
+        $tool = ToolTester::open(self::TOOLS . '/row-buttons.php')->press('Ship, row 8');
+
+        self::assertSame(['Shipped 8 to Ben.'], $tool->messages('info'));
+
+        $this->expectException(\LogicException::class);
+        $this->expectExceptionMessage('2 buttons on the page are called "Ship", one in each row of a table. Press one by what it is called for its row: "Ship, row 7", "Ship, row 8".');
+
+        $tool->press('Ship');
+    }
 }

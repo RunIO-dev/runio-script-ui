@@ -250,6 +250,12 @@ final class ToolTester
             throw new \LogicException(sprintf('No button on the page is called "%s". The buttons are: %s.', $label, self::listed($named)));
         }
         if (count($found) > 1) {
+            // The buttons in the rows of a table share their text. A screen reader tells them apart by the row.
+            $rows = array_values(array_unique(array_filter(array_map(static fn (\DOMElement $button): string => $button->getAttribute('aria-label'), $found))));
+            if (count($rows) === count($found)) {
+                throw new \LogicException(sprintf('%d buttons on the page are called "%s", one in each row of a table. Press one by what it is called for its row: %s.', count($found), $label, self::listed($rows)));
+            }
+
             throw new \LogicException(sprintf('%d buttons on the page are called "%s". Give each button() a key: of its own, and press it by that key.', count($found), $label));
         }
 

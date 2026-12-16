@@ -140,10 +140,14 @@ final class TableRowButtonsTest extends ToolTestCase
     {
         $response = $this->get($this->refunds());
 
-        foreach ($this->texts($response, '//tbody//button/@value') as $value) {
+        $values = $this->texts($response, '//tbody//button/@value');
+        self::assertCount(count(self::ORDERS), $values);
+        foreach ($values as $value) {
+            // Twenty hex digits and nothing else: no id, no name, no total. Looking for "100" in them was
+            // chance: a hex token holds those digits in about one run in a hundred.
             self::assertMatchesRegularExpression('/^table:row:refund:[0-9a-f]{20}$/D', $value);
-            self::assertStringNotContainsString('100', $value);
         }
+        self::assertSame($values, array_unique($values), 'each row has its own token');
     }
 
     public function testAForgedPressActsOnNoRow(): void

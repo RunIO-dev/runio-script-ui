@@ -655,6 +655,22 @@ fieldset.sui-field {
   padding: 14px;
 }
 
+/* ------------------------------------------------------------------ form */
+
+/* Inputs that are sent together. The frame shows which ones the button sends. */
+.sui-form {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 14px;
+}
+
+.sui-form-send {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 /* ------------------------------------------------------------------ tabs */
 
 /* Parts of the page behind headers. One of them is in view. */

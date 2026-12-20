@@ -20,6 +20,15 @@ use Runio\ScriptUi\Signal\Stop;
  */
 final class Page
 {
+    /**
+     * What one form may carry: fields, and options ticked in one field. And how many forms a page
+     * may hold. A form that would carry more is an error and not drawn: on the next run the kernel
+     * could not put back what it sent. See Kernel::unsent().
+     */
+    public const FORM_FIELDS = 500;
+    public const FORM_BYTES = 16777216;
+    public const FORMS = 50;
+
     /** Longer values are used for this run but not kept in the session. */
     private const MAX_SAVED_BYTES = 8192;
 
@@ -135,6 +144,19 @@ final class Page
     /** @var array<array-key,true> the groups of tabs in which a tab broke. That tab stays in view. */
     private array $broke = [];
 
+    /** The key of the form whose content is being drawn, or null outside a form. See form(). */
+    private ?string $inForm = null;
+
+    /**
+     * @var array<array-key,array{v: array<array-key,string|list<string>|null>, s: list<string>}>
+     *      what each form of this page hands to the script, by the key of the form: the value of each field
+     *      as the form carries it, and the tick fields that are on the page. The form carries it to the next run
+     */
+    private array $forms = [];
+
+    /** @var array<array-key,mixed>|null the bag that the inputs read from right now, when it is not $in. See read() */
+    private ?array $reading = null;
+
     /** @var list<\Closure():string> what is drawn when the page is finished, by the number of its place */
     private array $places = [];
 
@@ -153,6 +175,8 @@ final class Page
      * @param string                 $secret   a secret of the session. No page and no form ever holds it
      * @param Uploads|null           $uploads  the uploaded files of this tool
      * @param bool                   $refreshing nobody asked for this run: the page script started it, see refresh()
+     * @param array<array-key,mixed> $drafts   what the user changed in forms that were not sent: by the name of
+     *                                          each field, and "_seen" as the browser sent it. See Kernel::unsent()
      */
     public function __construct(
         public readonly string $toolId,
@@ -172,6 +196,7 @@ final class Page
         private readonly string $secret = '',
         private readonly ?Uploads $uploads = null,
         public readonly bool $refreshing = false,
+        private readonly array $drafts = [],
     ) {
         $this->stateKey = $stateKey ?? $toolId;
 
@@ -331,15 +356,18 @@ final class Page
     public function text(string $label, string $default, ?string $placeholder, ?string $help, ?string $key): string
     {
         $key = $this->claim($key, $label);
-        $raw = $this->submitted($key);
-        $value = $raw === null ? $default : self::oneLine($raw);
+        [$value, $shown] = $this->read($key, function () use ($key, $default): string {
+            $raw = $this->submitted($key);
+
+            return $raw === null ? $default : self::oneLine($raw);
+        });
         $this->remember($key, $value, $value);
 
         $this->add($this->field(
             $key,
             $label,
             $help,
-            '<input class="sui-input" type="text" id="' . Text::e('f-' . $key) . '" name="' . Text::e($key) . '" value="' . Text::e($value) . '"'
+            '<input class="sui-input" type="text" id="' . Text::e('f-' . $key) . '" name="' . Text::e($key) . '" value="' . Text::e($shown) . '"'
             . ($placeholder === null ? '' : ' placeholder="' . Text::e($placeholder) . '"')
             . ' dir="auto"',
         ));
@@ -350,8 +378,11 @@ final class Page
     public function textarea(string $label, string $default, int $rows, ?string $placeholder, ?string $help, ?string $key): string
     {
         $key = $this->claim($key, $label);
-        $raw = $this->submitted($key);
-        $value = $raw === null ? $default : self::manyLines($raw);
+        [$value, $shown] = $this->read($key, function () use ($key, $default): string {
+            $raw = $this->submitted($key);
+
+            return $raw === null ? $default : self::manyLines($raw);
+        });
         $this->remember($key, $value, $value);
 
         // A line break right after the opening tag is dropped by browsers, so one is
@@ -363,7 +394,7 @@ final class Page
             '<textarea class="sui-input" id="' . Text::e('f-' . $key) . '" name="' . Text::e($key) . '" rows="' . max(1, min(40, $rows)) . '"'
             . ($placeholder === null ? '' : ' placeholder="' . Text::e($placeholder) . '"')
             . ' dir="auto"',
-            "\n" . Text::e($value) . '</textarea>',
+            "\n" . Text::e($shown) . '</textarea>',
         ));
 
         return $value;
@@ -379,6 +410,28 @@ final class Page
         ?string $key,
     ): int|float|null {
         $key = $this->claim($key, $label);
+        [$value, $shown] = $this->read($key, fn (): int|float|null => $this->numberSent($key, $default, $min, $max, $step));
+
+        $wire = $value === null ? '' : Text::exactNumber($value);
+        $this->remember($key, $wire, $value);
+        $shownWire = $shown === null ? '' : Text::exactNumber($shown);
+
+        $this->add($this->field(
+            $key,
+            $label,
+            $help,
+            '<input class="sui-input sui-input-number" type="number" inputmode="decimal" id="' . Text::e('f-' . $key) . '" name="' . Text::e($key) . '" value="' . Text::e($shownWire) . '"'
+            . ($min === null ? '' : ' min="' . Text::e(Text::exactNumber($min)) . '"')
+            . ($max === null ? '' : ' max="' . Text::e(Text::exactNumber($max)) . '"')
+            . ' step="' . ($step === null ? 'any' : Text::e(Text::exactNumber($step))) . '" dir="ltr"',
+        ));
+
+        return $value;
+    }
+
+    /** What a number field holds, from what was sent, kept between its limits. */
+    private function numberSent(string $key, int|float|null $default, int|float|null $min, int|float|null $max, int|float|null $step): int|float|null
+    {
         $raw = $this->submitted($key);
 
         $value = match (true) {
@@ -403,19 +456,6 @@ final class Page
                 $value = (int) $value;
             }
         }
-
-        $wire = $value === null ? '' : Text::exactNumber($value);
-        $this->remember($key, $wire, $value);
-
-        $this->add($this->field(
-            $key,
-            $label,
-            $help,
-            '<input class="sui-input sui-input-number" type="number" inputmode="decimal" id="' . Text::e('f-' . $key) . '" name="' . Text::e($key) . '" value="' . Text::e($wire) . '"'
-            . ($min === null ? '' : ' min="' . Text::e(Text::exactNumber($min)) . '"')
-            . ($max === null ? '' : ' max="' . Text::e(Text::exactNumber($max)) . '"')
-            . ' step="' . ($step === null ? 'any' : Text::e(Text::exactNumber($step))) . '" dir="ltr"',
-        ));
 
         return $value;
     }
@@ -443,11 +483,11 @@ final class Page
             return null;
         }
 
-        $chosen = $this->chosen($key, $choices, $default);
+        [$chosen, $shown] = $this->read($key, fn (): int => $this->chosen($key, $choices, $default));
 
         $options = '';
         foreach ($choices as $index => $choice) {
-            $options .= '<option value="' . Text::e($choice['wire']) . '"' . ($index === $chosen ? ' selected' : '') . '>'
+            $options .= '<option value="' . Text::e($choice['wire']) . '"' . ($index === $shown ? ' selected' : '') . '>'
                 . Text::e($choice['label']) . '</option>';
         }
 
@@ -479,10 +519,10 @@ final class Page
             return null;
         }
 
-        $chosen = $this->chosen($key, $choices, $default);
+        [$chosen, $shown] = $this->read($key, fn (): int => $this->chosen($key, $choices, $default));
         $value = $choices[$chosen]['value'];
         $this->remember($key, $choices[$chosen]['wire'], $value);
-        $this->add($this->choiceGroup($key, $label, $help, $horizontal, 'radio', $choices, [$chosen => true]));
+        $this->add($this->choiceGroup($key, $label, $help, $horizontal, 'radio', $choices, [$shown => true]));
 
         return $value;
     }
@@ -499,6 +539,17 @@ final class Page
         $key = $this->claim($key, $label);
         $isList = $byKey === null ? array_is_list($options) : !$byKey;
         $choices = self::choices($options, $isList, 'multiselect');
+
+        // What a user ticks must never be more than the form can carry. So the limit is on the
+        // options, which the tool decides, and it shows on the first page view.
+        if ($this->inForm !== null && count($choices) > self::FORM_FIELDS) {
+            throw new \LogicException(sprintf(
+                'multiselect(): "%s" has %d options, and inside form() it takes up to %d.',
+                $label,
+                count($choices),
+                self::FORM_FIELDS,
+            ));
+        }
 
         $wanted = [];
         foreach ($default as $item) {
@@ -519,20 +570,29 @@ final class Page
             return [];
         }
 
-        // A browser sends nothing for a field in which no box is ticked. The "_seen"
-        // marker tells that apart from a field that was not on the page at all.
-        $sent = $this->submittedList($key) ?? ($this->seen($key) ? [] : $wanted);
-        $sent = array_fill_keys(array_map(self::wire(...), $sent), true);
+        [$ticked, $shown] = $this->read($key, function () use ($key, $wanted, $choices): array {
+            // A browser sends nothing for a field in which no box is ticked. The "_seen"
+            // marker tells that apart from a field that was not on the page at all.
+            $sent = $this->submittedList($key) ?? ($this->seen($key) ? [] : $wanted);
+            $sent = array_fill_keys(array_map(self::wire(...), $sent), true);
 
-        // What was sent only counts where it is one of the options.
-        $ticked = $wires = $values = [];
-        foreach ($choices as $index => $choice) {
-            if (isset($sent[$choice['wire']])) {
-                $ticked[$index] = true;
-                $wires[] = $choice['wire'];
-                $values[] = $choice['value'];
+            // What was sent only counts where it is one of the options.
+            $ticked = [];
+            foreach ($choices as $index => $choice) {
+                if (isset($sent[$choice['wire']])) {
+                    $ticked[$index] = true;
+                }
             }
+
+            return $ticked;
+        });
+
+        $wires = $values = [];
+        foreach (array_keys($ticked) as $index) {
+            $wires[] = $choices[$index]['wire'];
+            $values[] = $choices[$index]['value'];
         }
+        $this->hand($key, $wires === [] ? null : $wires, true);
 
         $this->values[$key] = $values;
         // Like a text that is too long to be remembered: the next page view then
@@ -546,7 +606,7 @@ final class Page
             }
         }
 
-        $this->add($this->choiceGroup($key, $label, $help, $horizontal, 'checkbox', $choices, $ticked));
+        $this->add($this->choiceGroup($key, $label, $help, $horizontal, 'checkbox', $choices, $shown));
 
         return $values;
     }
@@ -554,16 +614,19 @@ final class Page
     public function checkbox(string $label, bool $default, ?string $help, ?string $key): bool
     {
         $key = $this->claim($key, $label);
-        $raw = $this->submitted($key);
+        [$value, $shown] = $this->read($key, function () use ($key, $default): bool {
+            $raw = $this->submitted($key);
 
-        // A browser sends nothing for an unticked box. The "_seen" marker tells an
-        // unticked box apart from a box that was not on the page at all.
-        $value = match (true) {
-            $raw !== null => in_array(strtolower(trim($raw)), ['1', 'on', 'true', 'yes'], true),
-            $this->seen($key) => false,
-            default => $default,
-        };
+            // A browser sends nothing for an unticked box. The "_seen" marker tells an
+            // unticked box apart from a box that was not on the page at all.
+            return match (true) {
+                $raw !== null => in_array(strtolower(trim($raw)), ['1', 'on', 'true', 'yes'], true),
+                $this->seen($key) => false,
+                default => $default,
+            };
+        });
 
+        $this->hand($key, $value ? '1' : null, true);
         $this->out['_seen'][] = $key;
         if ($value) {
             $this->out[$key] = '1';
@@ -572,7 +635,7 @@ final class Page
 
         $this->input($key, $label);
         $this->add($this->later(fn (): string => '<div class="sui-field sui-field-check' . $this->wrongClass($key) . '"><label class="sui-check">'
-            . '<input type="checkbox" id="' . Text::e('f-' . $key) . '" name="' . Text::e($key) . '" value="1"' . ($value ? ' checked' : '')
+            . '<input type="checkbox" id="' . Text::e('f-' . $key) . '" name="' . Text::e($key) . '" value="1"' . ($shown ? ' checked' : '')
             . $this->controlState($key, $help === null ? [] : ['h-' . $key]) . '>'
             . '<span dir="auto">' . Text::e($label) . '</span></label>'
             . '<input type="hidden" name="_seen[]" value="' . Text::e($key) . '">'
@@ -595,21 +658,25 @@ final class Page
         $default = self::dateArgument($default);
         $min = self::dateArgument($min);
         $max = self::dateArgument($max);
-        $raw = $this->submitted($key);
+        [$value, $shown] = $this->read($key, function () use ($key, $default, $min, $max): ?string {
+            $raw = $this->submitted($key);
 
-        $value = match (true) {
-            $raw === null => $default,
-            trim($raw) === '' => null,
-            default => self::validDate(trim($raw)) ?? $default,
-        };
+            $value = match (true) {
+                $raw === null => $default,
+                trim($raw) === '' => null,
+                default => self::validDate(trim($raw)) ?? $default,
+            };
 
-        // Dates written as YYYY-MM-DD sort the same as text and as dates.
-        if ($value !== null && $min !== null && $value < $min) {
-            $value = $min;
-        }
-        if ($value !== null && $max !== null && $value > $max) {
-            $value = $max;
-        }
+            // Dates written as YYYY-MM-DD sort the same as text and as dates.
+            if ($value !== null && $min !== null && $value < $min) {
+                $value = $min;
+            }
+            if ($value !== null && $max !== null && $value > $max) {
+                $value = $max;
+            }
+
+            return $value;
+        });
 
         $this->remember($key, $value ?? '', $value);
 
@@ -617,7 +684,7 @@ final class Page
             $key,
             $label,
             $help,
-            '<input class="sui-input sui-input-date" type="date" id="' . Text::e('f-' . $key) . '" name="' . Text::e($key) . '" value="' . Text::e($value ?? '') . '"'
+            '<input class="sui-input sui-input-date" type="date" id="' . Text::e('f-' . $key) . '" name="' . Text::e($key) . '" value="' . Text::e($shown ?? '') . '"'
             . ($min === null ? '' : ' min="' . $min . '"')
             . ($max === null ? '' : ' max="' . $max . '"')
             . ' dir="ltr"',
@@ -633,6 +700,7 @@ final class Page
      */
     public function fileInput(string $label, ?array $types, bool $multiple, ?int $maxSize, ?string $help, ?string $key): Upload|array|null
     {
+        $this->notInForm('file_input()', 'a file is sent as soon as it is chosen. Put the file field above or below the form.');
         $key = $this->claim($key, $label);
         $uploads = $this->uploads();
 
@@ -780,6 +848,7 @@ final class Page
      */
     public function table(iterable|\Closure $rows, bool $selectable, ?array $columns, ?string $key, string $rowKey, int $pageSize, bool $search, ?string $empty, ?array $sortable = null, ?\Closure $count = null, ?array $rowButtons = null): array
     {
+        $this->notInForm('table()', 'its ticks and pages run the tool at once. Put the table below the form, and pass it what the form sent.');
         [$buttons, $runs] = self::rowButtons($rowButtons ?? []);
         $key = $this->claimTable($key);
         $table = Table::draw($key, $rows, $selectable, $columns, $rowKey, $pageSize, $search, $empty, $this->in, $this->click, $this->inputsChanged, $this->secret, $this->texts(), $sortable, $count, $buttons);
@@ -884,6 +953,7 @@ final class Page
 
     public function button(string $label, string $style, ?string $confirm, ?string $yes, ?string $no, ?string $key): bool
     {
+        $this->notInForm('button()', 'the button of the form is the one that sends it. Put other buttons below the form.');
         if (!in_array($style, self::BUTTON_STYLES, true)) {
             throw new \InvalidArgumentException(sprintf(
                 'button() knows the styles %s, not "%s".',
@@ -930,6 +1000,7 @@ final class Page
      */
     public function download(string $label, iterable|string|\Closure $content, string $file, string $style, ?string $key): void
     {
+        $this->notInForm('download()', 'a file is made from what the form sent. Put the download below the form.');
         if (!in_array($style, self::BUTTON_STYLES, true)) {
             throw new \InvalidArgumentException(sprintf(
                 'download() knows the styles %s, not "%s".',
@@ -1211,6 +1282,72 @@ final class Page
     }
 
     /**
+     * @param callable():mixed $content draws the inputs of the form
+     */
+    public function form(callable $content, string $button, ?string $key): bool
+    {
+        if (!self::isFunction($content)) {
+            throw new \InvalidArgumentException(
+                'form() takes a function that draws its inputs: form(fn () => text(\'Customer\'), \'Search\'). ' . self::NOT_A_NAME,
+            );
+        }
+        if (trim($button) === '') {
+            throw new \InvalidArgumentException('form() needs the label of its button: form(fn () => ..., \'Show orders\').');
+        }
+        $this->notInForm('form()', 'a form holds no other form. Put the two one under the other.');
+
+        if (count($this->forms) >= self::FORMS) {
+            throw new \LogicException(sprintf('A page holds up to %d forms.', self::FORMS));
+        }
+
+        $key = $this->claim($key, $button);
+        // A press only counts on a form submission. A run that the page starts by itself has none.
+        $pressed = $this->click === $key;
+
+        $this->inForm = $key;
+        $this->forms[$key] = ['v' => [], 's' => []];
+        $this->flushPrinted();
+        $this->buffers[] = [];
+        try {
+            $content();
+        } catch (Stop $signal) {
+            // stop() ends the content and not the page. rerun() still ends the run.
+            if ($signal::class !== Stop::class || $this->download !== null) {
+                throw $signal;
+            }
+        } finally {
+            $this->inForm = null;
+            $this->flushPrinted();
+            $inside = implode('', (array) array_pop($this->buffers));
+
+            // What the form hands to the script travels with it: the next run that is not
+            // a press of this button reads it in place of what the user changed. See Kernel::unsent().
+            // Every value has passed the checks of its input, so it is valid UTF-8 and can always be written.
+            $sent = json_encode(
+                ['v' => (object) $this->forms[$key]['v'], 's' => $this->forms[$key]['s']],
+                JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR,
+            );
+            $id = Text::e('b-' . $key);
+            $this->assertCarries($key, $sent);
+
+            // A group named by its button: "Show orders, group".
+            $this->add('<div class="sui-form sui-flow" role="group" aria-labelledby="' . $id . '" data-sui-form="' . Text::e($key) . '">'
+                . $inside
+                . '<input type="hidden" name="' . Text::e('_sent[' . $key . ']') . '" value="' . Text::e($sent) . '">'
+                . '<div class="sui-form-send"><button type="submit" class="sui-btn sui-btn-primary" id="' . $id . '" name="_click" value="' . Text::e($key) . '" dir="auto">'
+                . Text::e($button) . '</button></div>'
+                . '</div>');
+
+            // Also when the content called rerun(): the press is logged all the same.
+            if ($pressed) {
+                $this->action = ['key' => $key, 'label' => $button, 'confirmed' => false, 'file' => null, 'row' => null];
+            }
+        }
+
+        return $pressed;
+    }
+
+    /**
      * Can this draw a part of the page? A function, a method or an object that can
      * be called. Not the name of a function in quotes, although PHP would call
      * that too: a text that reaches this place from a form or from a database must
@@ -1279,6 +1416,7 @@ final class Page
                 $stopAfter,
             ));
         }
+        $this->notInForm('refresh()', 'its line has to be in sight. Call it outside, near the top of the script.');
         if ($this->refreshes) {
             throw new \LogicException('refresh() is called twice on this page. A page runs again at one rate.');
         }
@@ -2029,7 +2167,7 @@ final class Page
             $this->consumed[$key] = true;
         }
 
-        $value = $this->in[$key] ?? null;
+        $value = ($this->reading ?? $this->in)[$key] ?? null;
 
         return is_string($value) ? $value : null;
     }
@@ -2047,7 +2185,7 @@ final class Page
             $this->consumed[$key] = true;
         }
 
-        $value = $this->in[$key] ?? null;
+        $value = ($this->reading ?? $this->in)[$key] ?? null;
         if (is_string($value)) {
             return [$value];
         }
@@ -2057,7 +2195,7 @@ final class Page
 
     private function seen(string $key): bool
     {
-        $seen = $this->in['_seen'] ?? null;
+        $seen = ($this->reading ?? $this->in)['_seen'] ?? null;
 
         return is_array($seen) && in_array($key, $seen, true);
     }
@@ -2153,8 +2291,102 @@ final class Page
             . '</fieldset>';
     }
 
+    /**
+     * What an input gives the script, and what its field shows. Both are the
+     * same, except inside a form that was not sent in this run: the script then
+     * goes on with what the form sent last, and the field shows what the user
+     * changed since. Each is read with the same checks.
+     *
+     * @template T
+     *
+     * @param \Closure():T $read reads the value of the input from the bag
+     *
+     * @return array{T, T}
+     */
+    private function read(string $key, \Closure $read): array
+    {
+        if (!array_key_exists($key, $this->drafts)) {
+            $value = $read();
+
+            return [$value, $value];
+        }
+
+        // The form put back what it sent last. That counts inside a form that was not
+        // sent. Anywhere else the field is not, or no longer, one of that form: there
+        // what the browser sent counts, as for every other field.
+        $sent = $read();
+        $this->reading = $this->draftOf($key);
+        try {
+            $draft = $read();
+        } finally {
+            $this->reading = null;
+        }
+
+        $kept = $this->inForm !== null && $this->click !== $this->inForm;
+
+        return [$kept ? $sent : $draft, $draft];
+    }
+
+    /**
+     * The bag as the browser sent it, for one field that a form put back.
+     *
+     * @return array<array-key,mixed>
+     */
+    private function draftOf(string $key): array
+    {
+        $bag = $this->in;
+        unset($bag[$key]);
+        if ($this->drafts[$key] !== null) {
+            $bag[$key] = $this->drafts[$key];
+        }
+        $bag['_seen'] = ($this->drafts['_seen'][$key] ?? false) ? [$key] : [];
+
+        return $bag;
+    }
+
+    /**
+     * Notes what an input inside a form hands to the script, as the form carries
+     * it to the next run: a text, a list of texts, or null for one that sends nothing.
+     *
+     * @param string|list<string>|null $wire
+     * @param bool                     $ticks a tick box or a group of them: the form also says that it was on the page
+     */
+    private function hand(string $key, string|array|null $wire, bool $ticks = false): void
+    {
+        if ($this->inForm === null) {
+            return;
+        }
+
+        $this->forms[$this->inForm]['v'][$key] = $wire;
+        if ($ticks) {
+            $this->forms[$this->inForm]['s'][] = $key;
+        }
+    }
+
+    /** Refuses a form that carries more than the next run could put back. */
+    private function assertCarries(string $key, string $sent): void
+    {
+        if (count($this->forms[$key]['v']) > self::FORM_FIELDS || strlen($sent) > self::FORM_BYTES) {
+            throw new \LogicException(sprintf(
+                'The form "%s" holds more than it can carry to the next run: up to %d fields and %d MiB.',
+                $key,
+                self::FORM_FIELDS,
+                self::FORM_BYTES / 1048576,
+            ));
+        }
+    }
+
+    /** Refuses what cannot stand inside a form. */
+    private function notInForm(string $function, string $why): void
+    {
+        if ($this->inForm !== null) {
+            throw new \LogicException(sprintf('%s cannot stand inside form(): %s', $function, $why));
+        }
+    }
+
     private function remember(string $key, string $wire, mixed $value): void
     {
+        $this->hand($key, $wire);
         $this->values[$key] = $value;
         if (strlen($wire) <= self::MAX_SAVED_BYTES) {
             $this->out[$key] = $wire;

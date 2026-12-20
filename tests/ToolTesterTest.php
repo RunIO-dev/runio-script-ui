@@ -434,4 +434,21 @@ final class ToolTesterTest extends TestCase
 
         $tool->press('Ship');
     }
+
+    public function testAFieldInAFormIsSentWithItsButton(): void
+    {
+        $GLOBALS['search_runs'] = 0;
+        $tool = ToolTester::open(self::TOOLS . '/search.php');
+        $tool->fill('Customer', 'Ava');
+
+        // As in the browser: the page shows what was typed, nothing ran, and the tool does not have it yet.
+        self::assertSame(1, $GLOBALS['search_runs'], 'only the page view ran');
+        self::assertSame('Ava', $tool->value('Customer'));
+        self::assertSame(['Searching for "".'], $tool->messages('info'));
+
+        $tool->press('Search');
+        self::assertSame(2, $GLOBALS['search_runs']);
+        self::assertSame(['Searching for "Ava".'], $tool->messages('info'));
+        unset($GLOBALS['search_runs']);
+    }
 }

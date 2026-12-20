@@ -1,8 +1,8 @@
 # Examples
 
-The demo is a small back office of a shop, in ten tools. Each one is a single PHP file. The pictures on this page are taken from the running demo, and the sources are the files of the repository as they are.
+The demo is a small back office of a shop, in eleven tools. Each one is a single PHP file. The pictures on this page are taken from the running demo, and the sources are the files of the repository as they are.
 
-![The list of tools of the demo, "Shop back office": ten cards, each with the name of a tool and a line that says what it does.](/shots/demo-list.png){.shot}
+![The list of tools of the demo, "Shop back office": eleven cards, each with the name of a tool and a line that says what it does.](/shots/demo-list.png){.shot}
 
 The demo is not part of the Composer package. Run it from a copy of the repository:
 
@@ -67,6 +67,16 @@ A table over 100,000 orders that holds one page at a time. It asks a function fo
 
 ::: details The source: examples/tools/archive.php
 <<< @/../examples/tools/archive.php
+:::
+
+### Order report {#report}
+
+Filters in a form, and a report under it. A changed filter runs nothing: the report is made once, when "Show report" is pressed, which is what a slow query on a large shop needs. A page of the table can be turned in between, and the filters keep what was changed in them.
+
+![The order report: a frame with two dates, a minimum total and tick boxes for the status, the button "Show report" under them, then three numbers and a table of orders.](/shots/report.png){.shot .cut}
+
+::: details The source: examples/tools/report.php
+<<< @/../examples/tools/report.php
 :::
 
 ## Bring data in and out

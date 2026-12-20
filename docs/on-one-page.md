@@ -37,7 +37,7 @@ To try the tools on your own computer, run `php vendor/bin/script-ui serve tools
 4. **Call `rerun()` after the work** when something above the button shows the data that has just changed. It ends the run and loads the page again. Messages written after the click are kept.
 5. **A label is a name.** Two inputs or buttons with the same label on one page are an error until each has a `key:`. In a loop, make the key from the row: `button('Refund', key: 'refund-' . $order['id'])`.
 6. **Say what is wrong with an input under that input**, with `field_error()`, and ask `valid()` before the work is done. `error()` is for what belongs to no input.
-7. **A part of `columns()`, `expander()` or `tabs()` is a function**: `fn () => ...`, or `function () use (&$limit): void { ... }` to get a value out. Every part runs on every run, also a closed expander and a tab that is not in view. Out of sight is not private.
+7. **A part of `columns()`, `expander()`, `tabs()` or `form()` is a function**: `fn () => ...`, or `function () use (&$limit): void { ... }` to get a value out. Every part runs on every run, also a closed expander and a tab that is not in view. Out of sight is not private.
 8. **Work that takes long belongs to a worker**: a job in a queue, a cron job. The tool starts it, and shows how far it is with `progress()` and `refresh()`.
 9. **End a run with `stop()` or `return`**, never with `exit`.
 10. **Who may open a tool is decided where the tools are served**, with `auth:` and `allow:`. Inside a tool, `user()` says who is asking.
@@ -130,6 +130,8 @@ Layout and flow:
 columns(callable ...$columns): void  // side by side: one function for each column
 expander(string $label, callable $content, bool $open = false, ?string $key = null): void  // a part that opens and closes
 tabs(array $tabs, ?string $key = null): void  // ['Orders' => fn () => table($orders), ...]: one function for each tab
+form(callable $content, string $button, ?string $key = null): bool
+    // inputs sent by one button; a change runs nothing. true when pressed
 refresh(int $seconds, ?int $stopAfter = 3600): void
     // the page runs again by itself, $seconds (2 or more) after every answer. Call it near the top,
     // and not inside expander() or tabs()
@@ -273,7 +275,6 @@ A function that is not on this page does not exist. This is what people look for
 
 - Nothing draws HTML, Markdown or a picture: no `html()`, `markdown()` or `image()`.
 - Nothing keeps a value between runs but the inputs and your own storage: no `state()` and no `session()`.
-- No `form()` that collects inputs and sends them together. Every changed input runs the script, and a text field does when the user presses Enter or leaves it.
 - A row button cannot ask first: for a refund, tick rows and use `confirm:`.
 - No `redirect()`, no `sidebar()`, no dialog besides `confirm:`, no theme and no CSS of your own.
 - No `slider()`, no input for a time or a password, and no way to switch an input or a button off: leave it out instead.

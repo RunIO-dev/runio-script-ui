@@ -32,6 +32,7 @@
   let pauseTimer = 0;      // a run that waits until the user pauses: see soon()
   let reportTimer = 0;     // a report of how the parts of the page stand waits to be sent: see report()
   const turned = new Map(); // parts the user opened or closed since the last request left: name of the field => what it says now
+  const drafted = new Map(); // fields of a form() that the user changed since the last request left: id => what the field holds now
   let stepping = false;    // an arrow key is down: the change that follows comes from it, not from a click
   let kept = new WeakSet(); // what the user moved sideways and the last answer left in its place: see show()
 
@@ -52,6 +53,18 @@
     || (el instanceof HTMLInputElement && /^(text|search|email|url|tel|password)$/.test(el.type));
   const isTyped = (el) => isText(el) || (el instanceof HTMLInputElement && el.type === 'number');
   const isFile = (el) => el instanceof HTMLInputElement && el.type === 'file';
+  // A field of form(): it is sent with the button of its form, and a change runs nothing.
+  const inForm = (el) => el instanceof Element && el.closest('[data-sui-form]') !== null;
+  const isTick = (el) => el instanceof HTMLInputElement && (el.type === 'checkbox' || el.type === 'radio');
+
+  // A change in a form starts no run, so an answer that is on its way, or one
+  // that waits, was made without it. It is noted here and put back when that
+  // answer is shown. The last change is put back last: it wins a group of radios.
+  const draft = (el) => {
+    if (!inForm(el) || !el.id || isFile(el)) return;
+    drafted.delete(el.id);
+    drafted.set(el.id, isTick(el) ? { checked: el.checked } : { value: el.value });
+  };
 
   const busy = (on) => {
     clearTimeout(busyTimer);
@@ -244,6 +257,15 @@
       if (field && turned.has(field.name)) {
         field.value = turned.get(field.name);
         box.open = field.value === '1';
+      }
+    });
+    drafted.forEach((kept, id) => {
+      const field = document.getElementById(id);
+      if (!field || !body.contains(field) || !inForm(field)) return;
+      if (isTick(field)) {
+        field.checked = kept.checked;
+      } else {
+        field.value = kept.value;
       }
     });
     tabGroups().forEach((group) => {
@@ -584,6 +606,8 @@
     // This request carries how every part stands now, so nothing is left to report.
     clearTimeout(reportTimer);
     turned.clear();
+    // This request carries what the forms hold now, and its answer draws it.
+    drafted.clear();
     // The waiting starts anew when the answer to this run is there. And an answer
     // that still waits to be shown is an old one now.
     halt();
@@ -796,6 +820,7 @@
   const isLive = (el) => isText(el) && el.hasAttribute('data-sui-live');
 
   body.addEventListener('input', (event) => {
+    draft(event.target);
     if (isTyped(event.target)) dirty = true;
     if (isLive(event.target)) typed();
   });
@@ -825,6 +850,10 @@
 
   // Choices, tick boxes, dates and numbers rerun the page as soon as they change.
   body.addEventListener('change', (event) => {
+    if (inForm(event.target)) {
+      draft(event.target);
+      return;
+    }
     if (isFile(event.target)) {
       chosen(event.target);
     } else if (!isText(event.target)) {
@@ -971,7 +1000,28 @@
       composing = false;
       settle();
     }
-    if (dirty && isText(event.target)) run(null);
+    if (inForm(event.target)) {
+      // What was typed stays in the field until the form is sent. Nothing is half typed any more.
+      dirty = false;
+    } else if (dirty && isText(event.target)) {
+      run(null);
+    }
+  });
+
+  // Enter in a line of a form sends that form, with its button. Without this
+  // script it reruns the page, and the form keeps what was typed for its button.
+  body.addEventListener('keydown', (event) => {
+    const field = event.target;
+    if (event.key !== 'Enter' || event.isComposing || composing || !isTyped(field) || field instanceof HTMLTextAreaElement || !inForm(field)) return;
+
+    const button = field.closest('[data-sui-form]').querySelector(':scope > .sui-form-send > button');
+    if (!button) return;
+    event.preventDefault();
+    if (typeof form.requestSubmit === 'function') {
+      form.requestSubmit(button);
+    } else {
+      button.click();
+    }
   });
 
   // Shows the answer that was held back, once nothing is in its way any more.

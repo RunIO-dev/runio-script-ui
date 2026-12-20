@@ -536,6 +536,49 @@ function tabs(array $tabs, ?string $key = null): void
 }
 
 /**
+ * Several inputs that are sent together, with one button. A change inside the
+ * form runs nothing: the tool runs once, when the button is pressed. For a long
+ * form with a slow query behind it.
+ *
+ *     $status = [];
+ *     $from = null;
+ *     form(function () use (&$status, &$from): void {
+ *         $status = multiselect('Status', ['paid', 'shipped', 'refunded']);
+ *         $from = date_input('Placed from');
+ *     }, 'Show orders');
+ *
+ *     table($shop->orders($status, $from));
+ *
+ * Every input inside returns what the form sent when its button was last
+ * pressed, on every run, until it is pressed again. Before the first press that
+ * is its default, or what a link filled in. A run that starts somewhere else
+ * (another input, a button, a page of a table, refresh()) does not send the
+ * form: the script goes on with what it sent last, and the page still shows
+ * what the user changed, for the next press. A reload forgets those changes.
+ *
+ * Enter in a line of text presses the button of its form. A press is written to
+ * the log like a pressed button, and it sends what the form holds, also when
+ * field_error() then finds something wrong with it: ask valid() before the work.
+ *
+ * A form holds inputs, text, columns(), expander() and tabs(). It does not hold
+ * a button(), a download(), a table(), a file_input(), refresh() or another form:
+ * each of those runs the tool by itself. stop() inside ends the form, and its
+ * button is still drawn. A form carries up to 500 fields and 16 MiB, a
+ * multiselect() inside it takes up to 500 options, and a page holds up to 50 forms.
+ *
+ * @param callable():mixed $content draws the inputs: a function (), a method, or name(...).
+ *                                  The name of a function in quotes is not run
+ * @param string           $button  the label of the button that sends the form. The key of the form
+ *                                  is made from it, as a button's is from its label
+ *
+ * @return bool true only in the run that the button started, as button() does
+ */
+function form(callable $content, string $button, ?string $key = null): bool
+{
+    return Runtime::page()->form($content, $button, $key);
+}
+
+/**
  * Lets the page run again by itself, so that a dashboard or the state of a queue
  * stays up to date while somebody looks at it. Where it is called, a small line
  * says when the page was made, with a button that pauses it.

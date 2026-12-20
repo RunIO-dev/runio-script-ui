@@ -24,7 +24,7 @@ Most tools are one of four kinds. Each links to a tool of the demo, with a pictu
 | Kind | What the script does | In the demo |
 |---|---|---|
 | Change something | A few inputs, a table to tick rows in, a button that asks before it acts | [Refund orders](/examples/#refund), [Give a coupon](/examples/#coupon), [Ship orders](/examples/#ship) |
-| Look something up | Filters, a table, the details of one row | [Customers](/examples/#customers), [Order archive](/examples/#archive) |
+| Look something up | Filters, a table, the details of one row | [Customers](/examples/#customers), [Order archive](/examples/#archive), [Order report](/examples/#report) |
 | Bring data in or out | An upload that is checked before anything is saved, a download | [Import orders](/examples/#import), [Export orders](/examples/#export) |
 | Watch something | Numbers and charts that keep themselves up to date | [Sales dashboard](/examples/#dashboard), [Audit log](/examples/#audit) |
 

@@ -20,6 +20,15 @@ use Runio\ScriptUi\Signal\Stop;
  */
 final class Page
 {
+    /**
+     * What one form may carry: fields, and options ticked in one field. And how many forms a page
+     * may hold. A form that would carry more is an error and not drawn: on the next run the kernel
+     * could not put back what it sent. See Kernel::unsent().
+     */
+    public const FORM_FIELDS = 500;
+    public const FORM_BYTES = 16777216;
+    public const FORMS = 50;
+
     /** Longer values are used for this run but not kept in the session. */
     private const MAX_SAVED_BYTES = 8192;
 
@@ -1276,6 +1285,10 @@ final class Page
         }
         $this->notInForm('form()', 'a form holds no other form. Put the two one under the other.');
 
+        if (count($this->forms) >= self::FORMS) {
+            throw new \LogicException(sprintf('A page holds up to %d forms.', self::FORMS));
+        }
+
         $key = $this->claim($key, $button);
         // A press only counts on a form submission. A run that the page starts by itself has none.
         $pressed = $this->click === $key;
@@ -1304,6 +1317,7 @@ final class Page
                 JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR,
             );
             $id = Text::e('b-' . $key);
+            $this->assertCarries($key, $sent);
 
             // A group named by its button: "Show orders, group".
             $this->add('<div class="sui-form sui-flow" role="group" aria-labelledby="' . $id . '" data-sui-form="' . Text::e($key) . '">'
@@ -2335,6 +2349,23 @@ final class Page
         $this->forms[$this->inForm]['v'][$key] = $wire;
         if ($ticks) {
             $this->forms[$this->inForm]['s'][] = $key;
+        }
+    }
+
+    /** Refuses a form that carries more than the next run could put back. */
+    private function assertCarries(string $key, string $sent): void
+    {
+        $values = $this->forms[$key]['v'];
+        $longest = max(array_map(static fn (mixed $value): int => is_array($value) ? count($value) : 0, $values ?: [0]));
+
+        if (count($values) > self::FORM_FIELDS || $longest > self::FORM_FIELDS || strlen($sent) > self::FORM_BYTES) {
+            throw new \LogicException(sprintf(
+                'The form "%s" holds more than it can carry to the next run: up to %d fields, %d ticked options in one field and %d MiB.',
+                $key,
+                self::FORM_FIELDS,
+                self::FORM_FIELDS,
+                self::FORM_BYTES / 1048576,
+            ));
         }
     }
 

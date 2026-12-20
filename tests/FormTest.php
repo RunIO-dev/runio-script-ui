@@ -567,4 +567,33 @@ final class FormTest extends ToolTestCase
         $this->post($tool, ['note' => 'draft', 'outside' => 'x'] + $this->form($sent));
         self::assertSame(['note' => $long], $this->got);
     }
+
+    public function testAFormThatCouldNotBePutBackIsAnError(): void
+    {
+        $response = $this->get(static function (): void {
+            form(static function (): void {
+                foreach (range(1, 501) as $n) {
+                    text('Field ' . $n);
+                }
+            }, 'Apply');
+        });
+
+        self::assertSame(500, $response->status);
+        self::assertStringContainsString('holds more than it can carry to the next run', html_entity_decode($response->body, ENT_QUOTES));
+    }
+
+    public function testAFieldWhoseKeyIsANumberIsPutBack(): void
+    {
+        $tool = function (): void {
+            text('Outside');
+            form(function (): void {
+                $this->got = ['zero' => text('Zero', key: '0')];
+            }, 'Apply');
+        };
+        $form = $this->form($this->get($tool));
+        $sent = $this->post($tool, ['0' => 'sent', '_click' => 'apply'] + $form);
+
+        $this->post($tool, ['0' => 'draft', 'outside' => 'x'] + $this->form($sent));
+        self::assertSame(['zero' => 'sent'], $this->got);
+    }
 }

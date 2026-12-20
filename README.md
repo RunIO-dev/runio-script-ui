@@ -416,9 +416,11 @@ A change inside the form runs nothing. The button sends all of it in one run, an
 **The inputs return what was sent.** Every input inside returns what the form sent at its last press, on every run, until it is pressed again. Before the first press that is its default, or what a link filled in. So the table above shows what the button asked for, also when the page runs for another reason: another input, a page of the table, a button, `refresh()`. Such a run sends nothing of the form, and the page still shows what the user changed in it, for the next press. A reload forgets those changes.
 
 - The form carries what it sent in a hidden field of its own, so it needs no room in the session, and a press in one window does not change what the form of another window sent. Every value travels twice, once in its field and once in that field. The server reads it with the same checks as the field itself.
-- A press is written to the log like a pressed button, under the key of the form, with what it sent. What was only changed is never logged.
+- A press is written to the log like a pressed button, under the key of the form, with the inputs of the tool as the script got them: the fields of the form as it sent them. What was only changed is never logged.
 - A press sends what the form holds, also when `field_error()` then finds something wrong with it. The script goes on with those values until the next press. Ask `valid()` before the work, as after any button.
 - A form holds inputs, text, `columns()`, `expander()` and `tabs()`. It does not hold `button()`, `download()`, `table()`, `file_input()`, `refresh()` or another form: each of those runs the tool by itself, so it is an error inside a form.
+- A field that is drawn in another form than before, or outside any form, takes what the browser sent, as every other field does.
+- A form carries up to 500 fields and 16 MiB, and a page holds up to 50 forms. Beyond that `form()` is an error: the next run could not put back what it sent.
 - The key of the form is made from the label of its button, like a button's. Two forms with the same label need a `key:` each.
 - `stop()` inside ends the form, and its button is still drawn. `rerun()` ends the run as everywhere.
 - In `ToolTester`, `fill()` on a field of a form changes the page only, and `press()` on the button sends it.

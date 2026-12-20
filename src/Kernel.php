@@ -23,14 +23,6 @@ final class Kernel
     /** A session remembers the inputs of this many tools. Beyond that the one that was used longest ago is forgotten. */
     private const MAX_STATES = 50;
 
-    /**
-     * What one form may carry of what it sent last, how many forms a page may hold, and how many
-     * fields all of them together. See unsent(). A form carries the values of its fields a second
-     * time, so it may be as large as the rest of the request.
-     */
-    private const MAX_SENT_BYTES = 16777216;
-    private const MAX_FORMS = 50;
-    private const MAX_SENT_FIELDS = 500;
 
     /** A message that waits in the session for the reloaded page is cut to this length. */
     private const MAX_MESSAGE_BYTES = 4096;
@@ -741,19 +733,20 @@ final class Kernel
         $forms = 0;
 
         foreach ($sent as $key => $json) {
-            if ((string) $key === $click || !is_string($json) || strlen($json) > self::MAX_SENT_BYTES || ++$forms > self::MAX_FORMS) {
+            if ((string) $key === $click || !is_string($json) || strlen($json) > Page::FORM_BYTES || ++$forms > Page::FORMS) {
                 continue;
             }
             $kept = json_decode($json, true, 4);
             $values = is_array($kept) ? ($kept['v'] ?? null) : null;
-            if (!is_array($values) || ($values !== [] && array_is_list($values)) || count($values) > self::MAX_SENT_FIELDS) {
+            // Within these limits form() draws every form, so a form beyond them was made up.
+            if (!is_array($values) || count($values) > Page::FORM_FIELDS) {
                 continue;
             }
-            $ticks = is_array($kept['s'] ?? null) ? array_fill_keys(array_filter(array_slice($kept['s'], 0, self::MAX_SENT_FIELDS), is_string(...)), true) : [];
+            $ticks = is_array($kept['s'] ?? null) ? array_fill_keys(array_filter(array_slice($kept['s'], 0, Page::FORM_FIELDS), is_string(...)), true) : [];
 
             foreach ($values as $name => $value) {
                 $name = (string) $name;
-                if ($name === '' || $name[0] === '_' || !Keys::isValid($name) || !self::fitsAField($value) || count($drafts) >= self::MAX_SENT_FIELDS) {
+                if ($name === '' || $name[0] === '_' || !Keys::isValid($name) || !self::fitsAField($value)) {
                     continue;
                 }
 
@@ -788,7 +781,7 @@ final class Kernel
             return true;
         }
 
-        return is_array($value) && array_is_list($value) && count($value) <= 500 && array_filter($value, is_string(...)) === $value;
+        return is_array($value) && array_is_list($value) && count($value) <= Page::FORM_FIELDS && array_filter($value, is_string(...)) === $value;
     }
 
     /**

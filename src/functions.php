@@ -563,7 +563,8 @@ function tabs(array $tabs, ?string $key = null): void
  * A form holds inputs, text, columns(), expander() and tabs(). It does not hold
  * a button(), a download(), a table(), a file_input(), refresh() or another form:
  * each of those runs the tool by itself. stop() inside ends the form, and its
- * button is still drawn.
+ * button is still drawn. A form carries up to 500 fields, and a page holds up
+ * to 50 forms.
  *
  * @param callable():mixed $content draws the inputs: a function (), a method, or name(...).
  *                                  The name of a function in quotes is not run

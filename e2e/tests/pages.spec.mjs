@@ -24,6 +24,7 @@ test('the index page lists the tools', async ({ page }) => {
         'Give a coupon',
         'Import orders',
         'Order archive',
+        'Order report',
         'Refund orders',
         'Sales dashboard',
         'Ship orders',
@@ -136,6 +137,23 @@ test('customers: the country filter takes several countries', async ({ page }) =
     await page.getByRole('checkbox', { name: 'Jordan' }).uncheck();
     await page.getByRole('checkbox', { name: 'Egypt' }).uncheck();
     await expect(rows(page)).toHaveCount(all);
+});
+
+test('the order report is made when its button is pressed, and not before', async ({ page }) => {
+    await page.goto('/report');
+    const orders = page.locator('.sui-metric').first().locator('.sui-metric-value');
+    const before = await orders.textContent();
+
+    // Every status: the refunded orders come in. Nothing changes until the press.
+    await page.getByLabel('refunded').check();
+    await page.getByLabel('Total at least').fill('0');
+    await page.waitForTimeout(400);
+    await expect(orders).toHaveText(before);
+
+    await page.getByRole('button', { name: 'Show report' }).click();
+    await settled(page);
+    expect(Number(await orders.textContent())).toBeGreaterThan(Number(before));
+    expect(await column(page, 3)).toContain('refunded');
 });
 
 test('customers: a filter and a detail view', async ({ page }) => {

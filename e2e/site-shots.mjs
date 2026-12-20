@@ -82,6 +82,11 @@ const pictures = [
         await page.keyboard.press('Enter');
         await settled(page);
     }],
+    ['report', DEMO + '/report', async (page) => {
+        await page.getByLabel('refunded').check();
+        await page.getByRole('button', { name: 'Show report' }).click();
+        await settled(page);
+    }],
     ['ship', DEMO + '/ship', async () => {}],
     ['orders-ar', DEMO + '/orders-ar', async () => {}],
     ['export', DEMO + '/export', async (page) => {

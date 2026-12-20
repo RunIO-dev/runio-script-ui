@@ -83,7 +83,7 @@ composer install
 php bin/script-ui serve examples/tools
 ```
 
-Open <http://localhost:8765>. The demo has ten tools: refunds, orders to ship page by page, an import of orders from a CSV file, a form for coupons that says under each field what is wrong with it, a sales dashboard with charts, a customer list with filters, an archive of 100,000 orders that is read one page at a time, an export that takes half a minute and shows how far it is, an Arabic page (right to left, with the library's own texts in Arabic), and the audit log. The demo data lives in `examples/var/` and can be deleted at any time.
+Open <http://localhost:8765>. The demo has eleven tools: refunds, orders to ship page by page, an import of orders from a CSV file, a form for coupons that says under each field what is wrong with it, a sales dashboard with charts, a customer list with filters, an archive of 100,000 orders that is read one page at a time, a report whose filters are sent together with one button, an export that takes half a minute and shows how far it is, an Arabic page (right to left, with the library's own texts in Arabic), and the audit log. The demo data lives in `examples/var/` and can be deleted at any time.
 
 ## How it works
 
@@ -111,7 +111,7 @@ The page works without JavaScript as a plain form. With JavaScript it updates in
 | Checks | `field_error` `valid` |
 | Data | `table` `chart` `metric` `progress` |
 | Actions | `button` `download` `csv` |
-| Layout and flow | `columns` `expander` `tabs` `refresh` `stop` `rerun` |
+| Layout and flow | `columns` `expander` `tabs` `form` `refresh` `stop` `rerun` |
 | Hosting | `serve` `respond` `configure` `user` `clean_uploads` |
 
 All of them are documented in [`src/functions.php`](src/functions.php). Import the ones you use, or give the namespace a short name:
@@ -395,6 +395,34 @@ tabs([
 - An expander has a key like an input, made from its label. Tabs have no label of their own and are numbered like tables (`tabs`, `tabs-2`) unless you pass `key:`.
 - With the keyboard, the arrow keys go from header to header, and Home and End to the first and the last. Where the headers do not fit in one line, the line moves sideways and fades out at the end where it goes on.
 - Both work without JavaScript. The expander is the browser's own `<details>`, and a header is a button that sends the form.
+
+### Forms
+
+Every changed input runs the script again. For a long form with a slow query behind it, that is a slow query for every choice. `form()` holds inputs that are sent together, with one button:
+
+```php
+$status = [];
+$from = null;
+form(function () use (&$status, &$from): void {
+    $status = multiselect('Status', ['paid', 'shipped', 'refunded']);
+    $from = date_input('Placed from');
+}, 'Show orders');
+
+table($shop->orders($status, $from));
+```
+
+A change inside the form runs nothing. The button sends all of it in one run, and `form()` returns `true` in that run, as `button()` does. Enter in a line of text presses it too.
+
+**The inputs return what was sent.** Every input inside returns what the form sent at its last press, on every run, until it is pressed again. Before the first press that is its default, or what a link filled in. So the table above shows what the button asked for, also when the page runs for another reason: another input, a page of the table, a button, `refresh()`. Such a run sends nothing of the form, and the page still shows what the user changed in it, for the next press. A reload forgets those changes.
+
+- The form carries what it sent in a hidden field of its own, so it needs no room in the session, and a press in one window does not change what the form of another window sent. Every value travels twice, once in its field and once in that field. The server reads it with the same checks as the field itself.
+- A press is written to the log like a pressed button, under the key of the form, with what it sent. What was only changed is never logged.
+- A press sends what the form holds, also when `field_error()` then finds something wrong with it. The script goes on with those values until the next press. Ask `valid()` before the work, as after any button.
+- A form holds inputs, text, `columns()`, `expander()` and `tabs()`. It does not hold `button()`, `download()`, `table()`, `file_input()`, `refresh()` or another form: each of those runs the tool by itself, so it is an error inside a form.
+- The key of the form is made from the label of its button, like a button's. Two forms with the same label need a `key:` each.
+- `stop()` inside ends the form, and its button is still drawn. `rerun()` ends the run as everywhere.
+- In `ToolTester`, `fill()` on a field of a form changes the page only, and `press()` on the button sends it.
+- It works without JavaScript. Another button then runs the page, and the form keeps what was typed. Enter in a line of text runs the page too, and does not press the form.
 
 ### Pages that stay up to date
 

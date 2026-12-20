@@ -29,7 +29,7 @@ Approved on 2026-11-28, in this order. The reasons for the order:
 
 ## In review
 
-- **R3: Several inputs sent together.** Every changed choice runs the script again. A long form with a slow query behind it wants one run, when its button is pressed. Names: `form(content, button, key)`. Pull request: #PR.
+- **R3: Several inputs sent together.** Every changed choice runs the script again. A long form with a slow query behind it wants one run, when its button is pressed. Names: `form(content, button, key)`. Pull request: #14.
 
 ## Proposed
 

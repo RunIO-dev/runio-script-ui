@@ -93,10 +93,10 @@ test('a run that starts outside the form keeps what was typed in it, and sends n
     await expect(got(page)).toHaveText('Got: South | Ava | paid | 12 | urgent | green | one/two');
 });
 
-test('typing in the form while a run of the page is on its way loses nothing', async ({ page }) => {
+test('what is changed in the form while a run of the page is on its way is not lost', async ({ page }) => {
     await page.goto('/test-form');
 
-    // The answer to the change of the region is held back until the user has typed.
+    // The answer to the change of the region is held back until the user has changed the form.
     let release;
     const held = new Promise((resolve) => { release = resolve; });
     await page.route('**/test-form', async (route) => {
@@ -105,13 +105,26 @@ test('typing in the form while a run of the page is on its way loses nothing', a
     });
 
     await page.getByLabel('Region').selectOption('South');
+    // Typed, then left; a list, a tick box and an option chosen: none of them has the focus at the end.
     await page.getByLabel('Customer').pressSequentially('Dana');
+    await page.getByLabel('Status').selectOption('shipped');
+    await page.getByLabel('Urgent').check();
+    await page.getByLabel('blue').check();
+    await page.getByLabel('Amount').fill('7');
     release();
     await settled(page);
 
     await expect(got(page)).toHaveText('Got: South | - | any | - | not urgent | - | -');
     await expect(page.getByLabel('Customer')).toHaveValue('Dana');
-    await expect(page.getByLabel('Customer')).toBeFocused();
+    await expect(page.getByLabel('Status')).toHaveValue('shipped');
+    await expect(page.getByLabel('Urgent')).toBeChecked();
+    await expect(page.getByLabel('blue')).toBeChecked();
+    await expect(page.getByLabel('Amount')).toHaveValue('7');
+
+    // And the press sends what the user sees.
+    await page.unrouteAll();
+    await send(page).click();
+    await expect(got(page)).toHaveText('Got: South | Dana | shipped | 7 | urgent | blue | -');
 });
 
 test('a page that runs again by itself keeps what was typed in a form, and does not send it', async ({ page }) => {

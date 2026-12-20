@@ -419,8 +419,8 @@ A change inside the form runs nothing. The button sends all of it in one run, an
 - A press is written to the log like a pressed button, under the key of the form, with the inputs of the tool as the script got them: the fields of the form as it sent them. What was only changed is never logged.
 - A press sends what the form holds, also when `field_error()` then finds something wrong with it. The script goes on with those values until the next press. Ask `valid()` before the work, as after any button.
 - A form holds inputs, text, `columns()`, `expander()` and `tabs()`. It does not hold `button()`, `download()`, `table()`, `file_input()`, `refresh()` or another form: each of those runs the tool by itself, so it is an error inside a form.
-- A field that is drawn in another form than before, or outside any form, takes what the browser sent, as every other field does.
-- A form carries up to 500 fields and 16 MiB, and a page holds up to 50 forms. Beyond that `form()` is an error: the next run could not put back what it sent.
+- A field that is drawn outside any form now, or in the form whose button was pressed, takes what the browser sent, as every other field does. One that moved into another form keeps what its old form sent last, until the new one is pressed.
+- A form carries up to 500 fields and 16 MiB, a `multiselect()` inside it takes up to 500 options, and a page holds up to 50 forms. Beyond that `form()` is an error: the next run could not put back what it sent.
 - The key of the form is made from the label of its button, like a button's. Two forms with the same label need a `key:` each.
 - `stop()` inside ends the form, and its button is still drawn. `rerun()` ends the run as everywhere.
 - In `ToolTester`, `fill()` on a field of a form changes the page only, and `press()` on the button sends it.

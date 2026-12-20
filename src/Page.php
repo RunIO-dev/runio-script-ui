@@ -540,6 +540,17 @@ final class Page
         $isList = $byKey === null ? array_is_list($options) : !$byKey;
         $choices = self::choices($options, $isList, 'multiselect');
 
+        // What a user ticks must never be more than the form can carry. So the limit is on the
+        // options, which the tool decides, and it shows on the first page view.
+        if ($this->inForm !== null && count($choices) > self::FORM_FIELDS) {
+            throw new \LogicException(sprintf(
+                'multiselect(): "%s" has %d options, and inside form() it takes up to %d.',
+                $label,
+                count($choices),
+                self::FORM_FIELDS,
+            ));
+        }
+
         $wanted = [];
         foreach ($default as $item) {
             if ($byKey === null && $isList) {
@@ -2355,14 +2366,10 @@ final class Page
     /** Refuses a form that carries more than the next run could put back. */
     private function assertCarries(string $key, string $sent): void
     {
-        $values = $this->forms[$key]['v'];
-        $longest = max(array_map(static fn (mixed $value): int => is_array($value) ? count($value) : 0, $values ?: [0]));
-
-        if (count($values) > self::FORM_FIELDS || $longest > self::FORM_FIELDS || strlen($sent) > self::FORM_BYTES) {
+        if (count($this->forms[$key]['v']) > self::FORM_FIELDS || strlen($sent) > self::FORM_BYTES) {
             throw new \LogicException(sprintf(
-                'The form "%s" holds more than it can carry to the next run: up to %d fields, %d ticked options in one field and %d MiB.',
+                'The form "%s" holds more than it can carry to the next run: up to %d fields and %d MiB.',
                 $key,
-                self::FORM_FIELDS,
                 self::FORM_FIELDS,
                 self::FORM_BYTES / 1048576,
             ));

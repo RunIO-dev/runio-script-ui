@@ -526,7 +526,6 @@ final class FormTest extends ToolTestCase
     public static function madeUpSent(): iterable
     {
         yield 'no JSON' => ['{"v":'];
-        yield 'a list for the values' => ['{"v":["x"],"s":[]}'];
         yield 'a name of the library' => ['{"v":{"_click":"elsewhere","_sel":"1"},"s":[]}'];
         yield 'a value that is no text' => ['{"v":{"customer":{"a":"b"}},"s":[]}'];
         yield 'too deep' => ['{"v":{"customer":[["x"]]},"s":[]}'];
@@ -595,5 +594,123 @@ final class FormTest extends ToolTestCase
 
         $this->post($tool, ['0' => 'draft', 'outside' => 'x'] + $this->form($sent));
         self::assertSame(['zero' => 'sent'], $this->got);
+    }
+
+    public function testAPageHoldsUpTo50Forms(): void
+    {
+        $forms = static function (int $count): \Closure {
+            return static function () use ($count): void {
+                foreach (range(1, $count) as $n) {
+                    form(static fn () => text('Field ' . $n), 'Send ' . $n);
+                }
+            };
+        };
+
+        self::assertSame(200, $this->get($forms(50))->status);
+
+        $response = $this->get($forms(51));
+        self::assertSame(500, $response->status);
+        self::assertStringContainsString('A page holds up to 50 forms.', html_entity_decode($response->body, ENT_QUOTES));
+    }
+
+    public function testAMultiselectInAFormTakesUpTo500Options(): void
+    {
+        $options = static fn (int $count): array => array_map(static fn (int $n): string => 'Store ' . $n, range(1, $count));
+
+        $fits = $this->get(static function () use ($options): void {
+            form(static fn () => multiselect('Stores', $options(500)), 'Apply');
+        });
+        self::assertSame(200, $fits->status);
+
+        // Refused on the first page view, whatever a user would tick.
+        $response = $this->get(static function () use ($options): void {
+            form(static fn () => multiselect('Stores', $options(501)), 'Apply');
+        });
+        self::assertSame(500, $response->status);
+        self::assertStringContainsString('"Stores" has 501 options, and inside form() it takes up to 500', html_entity_decode($response->body, ENT_QUOTES));
+    }
+
+    public function testAFormLargerThan16MiBIsAnError(): void
+    {
+        $tool = static function (): void {
+            form(static fn () => textarea('Note'), 'Apply');
+        };
+        $form = $this->form($this->get($tool));
+
+        $response = $this->post($tool, ['note' => str_repeat('x', 16 * 1048576 + 1), '_click' => 'apply'] + $form);
+
+        self::assertSame(500, $response->status);
+        self::assertStringContainsString('up to 500 fields and 16 MiB', html_entity_decode($response->body, ENT_QUOTES));
+    }
+
+    /**
+     * @return iterable<string,array{\Closure(array<string,mixed>):array<string,mixed>}>
+     */
+    public static function beyondTheLimits(): iterable
+    {
+        yield 'more than 500 fields' => [static function (array $form): array {
+            $values = array_fill_keys(array_map(static fn (int $n): string => 'f' . $n, range(1, 501)), '');
+
+            return ['_sent' => ['apply' => json_encode(['v' => ['customer' => ''] + $values, 's' => []])]] + $form;
+        }];
+        yield 'more than 500 items in one value' => [static function (array $form): array {
+            return ['_sent' => ['apply' => json_encode(['v' => ['customer' => array_fill(0, 501, 'x')], 's' => []])]] + $form;
+        }];
+        yield 'more than 16 MiB' => [static function (array $form): array {
+            return ['_sent' => ['apply' => json_encode(['v' => ['customer' => '', 'pad' => str_repeat('x', 16 * 1048576)], 's' => []])]] + $form;
+        }];
+        yield 'a 51st form' => [static function (array $form): array {
+            $sent = [];
+            foreach (range(1, 50) as $n) {
+                $sent['other-' . $n] = '{"v":{},"s":[]}';
+            }
+
+            return ['_sent' => $sent + ['apply' => json_encode(['v' => ['customer' => ''], 's' => []])]] + $form;
+        }];
+    }
+
+    /**
+     * @param \Closure(array<string,mixed>):array<string,mixed> $made
+     */
+    #[\PHPUnit\Framework\Attributes\DataProvider('beyondTheLimits')]
+    public function testTheServerPutsNothingBackBeyondTheLimits(\Closure $made): void
+    {
+        $tool = function (): void {
+            form(function (): void {
+                $this->got = ['customer' => text('Customer')];
+            }, 'Apply');
+        };
+        $form = $this->form($this->get($tool));
+        unset($form['_sent']);
+
+        $this->post($tool, $made(['customer' => 'Ava'] + $form));
+
+        // Only a made-up form goes beyond them: form() draws none. What the browser sent counts.
+        self::assertSame(['customer' => 'Ava'], $this->got);
+    }
+
+    public function testAFieldThatMovedIntoAnotherFormKeepsWhatItsOldFormSent(): void
+    {
+        $first = true;
+        $tool = function () use (&$first): void {
+            form(function () use ($first): void {
+                if ($first) {
+                    $this->got = ['customer' => text('Customer')];
+                }
+            }, 'Old');
+            form(function () use ($first): void {
+                if (!$first) {
+                    $this->got = ['customer' => text('Customer')];
+                }
+            }, 'New');
+            button('Elsewhere');
+        };
+        $form = $this->form($this->get($tool));
+        $sent = $this->post($tool, ['customer' => 'sent', '_click' => 'old'] + $form);
+
+        $first = false;
+        $this->post($tool, ['customer' => 'typed', '_click' => 'elsewhere'] + $this->form($sent));
+
+        self::assertSame(['customer' => 'sent'], $this->got);
     }
 }

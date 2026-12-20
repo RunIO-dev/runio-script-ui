@@ -52,6 +52,8 @@
     || (el instanceof HTMLInputElement && /^(text|search|email|url|tel|password)$/.test(el.type));
   const isTyped = (el) => isText(el) || (el instanceof HTMLInputElement && el.type === 'number');
   const isFile = (el) => el instanceof HTMLInputElement && el.type === 'file';
+  // A field of form(): it is sent with the button of its form, and a change runs nothing.
+  const inForm = (el) => el instanceof Element && el.closest('[data-sui-form]') !== null;
 
   const busy = (on) => {
     clearTimeout(busyTimer);
@@ -825,6 +827,7 @@
 
   // Choices, tick boxes, dates and numbers rerun the page as soon as they change.
   body.addEventListener('change', (event) => {
+    if (inForm(event.target)) return;
     if (isFile(event.target)) {
       chosen(event.target);
     } else if (!isText(event.target)) {
@@ -971,7 +974,28 @@
       composing = false;
       settle();
     }
-    if (dirty && isText(event.target)) run(null);
+    if (inForm(event.target)) {
+      // What was typed stays in the field until the form is sent. Nothing is half typed any more.
+      dirty = false;
+    } else if (dirty && isText(event.target)) {
+      run(null);
+    }
+  });
+
+  // Enter in a line of a form sends that form, with its button. Without this
+  // script it reruns the page, and the form keeps what was typed for its button.
+  body.addEventListener('keydown', (event) => {
+    const field = event.target;
+    if (event.key !== 'Enter' || event.isComposing || composing || !isTyped(field) || field instanceof HTMLTextAreaElement || !inForm(field)) return;
+
+    const button = field.closest('[data-sui-form]').querySelector(':scope > .sui-form-send > button');
+    if (!button) return;
+    event.preventDefault();
+    if (typeof form.requestSubmit === 'function') {
+      form.requestSubmit(button);
+    } else {
+      button.click();
+    }
   });
 
   // Shows the answer that was held back, once nothing is in its way any more.

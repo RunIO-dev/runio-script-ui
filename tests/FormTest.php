@@ -632,6 +632,8 @@ final class FormTest extends ToolTestCase
 
     public function testAFormLargerThan16MiBIsAnError(): void
     {
+        // The value passes through the checks of its input and is written into the page: a few copies of 16 MiB.
+        self::roomFor16MiB();
         $tool = static function (): void {
             form(static fn () => textarea('Note'), 'Apply');
         };
@@ -675,6 +677,7 @@ final class FormTest extends ToolTestCase
     #[\PHPUnit\Framework\Attributes\DataProvider('beyondTheLimits')]
     public function testTheServerPutsNothingBackBeyondTheLimits(\Closure $made): void
     {
+        self::roomFor16MiB();
         $tool = function (): void {
             form(function (): void {
                 $this->got = ['customer' => text('Customer')];
@@ -712,5 +715,14 @@ final class FormTest extends ToolTestCase
         $this->post($tool, ['customer' => 'typed', '_click' => 'elsewhere'] + $this->form($sent));
 
         self::assertSame(['customer' => 'sent'], $this->got);
+    }
+
+    /** A test that sends 16 MiB needs more than the 128 MiB that PHP takes by default, after the rest of the suite. */
+    private static function roomFor16MiB(): void
+    {
+        $limit = ini_get('memory_limit');
+        if ($limit !== '-1' && $limit !== false) {
+            ini_set('memory_limit', '512M');
+        }
     }
 }

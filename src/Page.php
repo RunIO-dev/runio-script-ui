@@ -1298,9 +1298,10 @@ final class Page
 
             // What the form hands to the script travels with it: the next run that is not
             // a press of this button reads it in place of what the user changed. See Kernel::unsent().
-            $sent = (string) json_encode(
+            // Every value has passed the checks of its input, so it is valid UTF-8 and can always be written.
+            $sent = json_encode(
                 ['v' => (object) $this->forms[$key]['v'], 's' => $this->forms[$key]['s']],
-                JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE,
+                JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR,
             );
             $id = Text::e('b-' . $key);
 
@@ -1311,10 +1312,11 @@ final class Page
                 . '<div class="sui-form-send"><button type="submit" class="sui-btn sui-btn-primary" id="' . $id . '" name="_click" value="' . Text::e($key) . '" dir="auto">'
                 . Text::e($button) . '</button></div>'
                 . '</div>');
-        }
 
-        if ($pressed) {
-            $this->action = ['key' => $key, 'label' => $button, 'confirmed' => false, 'file' => null, 'row' => null];
+            // Also when the content called rerun(): the press is logged all the same.
+            if ($pressed) {
+                $this->action = ['key' => $key, 'label' => $button, 'confirmed' => false, 'file' => null, 'row' => null];
+            }
         }
 
         return $pressed;
@@ -2278,23 +2280,43 @@ final class Page
      */
     private function read(string $key, \Closure $read): array
     {
-        $value = $read();
-        if ($this->inForm === null || !array_key_exists($key, $this->drafts)) {
+        if (!array_key_exists($key, $this->drafts)) {
+            $value = $read();
+
             return [$value, $value];
         }
 
-        $draft = $this->drafts;
-        $draft[$key] ?? ($draft[$key] = null);
-        if ($draft[$key] === null) {
-            unset($draft[$key]);
-        }
-
-        $this->reading = $draft;
+        // The form put back what it sent last. That counts inside a form that was not
+        // sent. Anywhere else the field is not, or no longer, one of that form: there
+        // what the browser sent counts, as for every other field.
+        $sent = $read();
+        $this->reading = $this->draftOf($key);
         try {
-            return [$value, $read()];
+            $draft = $read();
         } finally {
             $this->reading = null;
         }
+
+        $kept = $this->inForm !== null && $this->click !== $this->inForm;
+
+        return [$kept ? $sent : $draft, $draft];
+    }
+
+    /**
+     * The bag as the browser sent it, for one field that a form put back.
+     *
+     * @return array<array-key,mixed>
+     */
+    private function draftOf(string $key): array
+    {
+        $bag = $this->in;
+        unset($bag[$key]);
+        if ($this->drafts[$key] !== null) {
+            $bag[$key] = $this->drafts[$key];
+        }
+        $bag['_seen'] = ($this->drafts['_seen'][$key] ?? false) ? [$key] : [];
+
+        return $bag;
     }
 
     /**

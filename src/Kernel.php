@@ -23,9 +23,14 @@ final class Kernel
     /** A session remembers the inputs of this many tools. Beyond that the one that was used longest ago is forgotten. */
     private const MAX_STATES = 50;
 
-    /** What one form may carry of what it sent last, and how many forms a page may hold. See unsent(). */
-    private const MAX_SENT_BYTES = 1048576;
+    /**
+     * What one form may carry of what it sent last, how many forms a page may hold, and how many
+     * fields all of them together. See unsent(). A form carries the values of its fields a second
+     * time, so it may be as large as the rest of the request.
+     */
+    private const MAX_SENT_BYTES = 16777216;
     private const MAX_FORMS = 50;
+    private const MAX_SENT_FIELDS = 500;
 
     /** A message that waits in the session for the reloaded page is cut to this length. */
     private const MAX_MESSAGE_BYTES = 4096;
@@ -715,10 +720,10 @@ final class Kernel
      *
      * @param array<array-key,mixed> $form what the browser sent
      *
-     * @return array{array<array-key,mixed>, array<array-key,mixed>} what the tool reads, and what the user
-     *                                                               changed in the forms that were not sent:
-     *                                                               the value by the name of each field, and
-     *                                                               "_seen" as the browser sent it
+     * @return array{array<array-key,mixed>, array<array-key,mixed>} what the tool reads, and what the browser
+     *                                                               sent for each field that was put back: its
+     *                                                               value by its name, and under "_seen" whether
+     *                                                               the browser named it as a tick field on the page
      */
     private static function unsent(array $form): array
     {
@@ -729,24 +734,26 @@ final class Kernel
         }
 
         $click = is_string($form['_click'] ?? null) ? $form['_click'] : '';
-        $seen = array_values(array_filter(is_array($form['_seen'] ?? null) ? $form['_seen'] : [], is_string(...)));
         $drafts = [];
+        // Which tick fields were on the page: the browser's word for the fields of no form,
+        // and the word of each form for its own.
+        $seen = array_fill_keys(array_filter(is_array($form['_seen'] ?? null) ? $form['_seen'] : [], is_string(...)), true);
         $forms = 0;
 
         foreach ($sent as $key => $json) {
-            $key = (string) $key;
-            if ($key === $click || !is_string($json) || strlen($json) > self::MAX_SENT_BYTES || ++$forms > self::MAX_FORMS) {
+            if ((string) $key === $click || !is_string($json) || strlen($json) > self::MAX_SENT_BYTES || ++$forms > self::MAX_FORMS) {
                 continue;
             }
             $kept = json_decode($json, true, 4);
-            if (!is_array($kept) || !is_array($kept['v'] ?? null)) {
+            $values = is_array($kept) ? ($kept['v'] ?? null) : null;
+            if (!is_array($values) || ($values !== [] && array_is_list($values)) || count($values) > self::MAX_SENT_FIELDS) {
                 continue;
             }
-            $ticks = array_values(array_filter(is_array($kept['s'] ?? null) ? $kept['s'] : [], is_string(...)));
+            $ticks = is_array($kept['s'] ?? null) ? array_fill_keys(array_filter(array_slice($kept['s'], 0, self::MAX_SENT_FIELDS), is_string(...)), true) : [];
 
-            foreach ($kept['v'] as $name => $value) {
+            foreach ($values as $name => $value) {
                 $name = (string) $name;
-                if ($name === '' || $name[0] === '_' || !Keys::isValid($name) || !self::fitsAField($value)) {
+                if ($name === '' || $name[0] === '_' || !Keys::isValid($name) || !self::fitsAField($value) || count($drafts) >= self::MAX_SENT_FIELDS) {
                     continue;
                 }
 
@@ -758,16 +765,17 @@ final class Kernel
                 }
 
                 // An unticked box sends nothing. Whether it was on the page, the marker says.
-                $seen = array_values(array_diff($seen, [$name]));
-                if (in_array($name, $ticks, true)) {
-                    $seen[] = $name;
+                $drafts['_seen'][$name] = isset($seen[$name]);
+                if (isset($ticks[$name])) {
+                    $seen[$name] = true;
+                } else {
+                    unset($seen[$name]);
                 }
             }
         }
 
         if ($drafts !== []) {
-            $drafts['_seen'] = is_array($form['_seen'] ?? null) ? $form['_seen'] : [];
-            $form['_seen'] = $seen;
+            $form['_seen'] = array_map(strval(...), array_keys($seen));
         }
 
         return [$form, $drafts];

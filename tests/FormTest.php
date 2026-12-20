@@ -422,4 +422,149 @@ final class FormTest extends ToolTestCase
         self::assertTrue($this->pressed);
         self::assertSame(['customer' => ''], $this->got, 'another button sends nothing of the form');
     }
+
+    public function testAClearedNumberIsSentAsEmpty(): void
+    {
+        $tool = function (): void {
+            form(function (): void {
+                $this->got = ['amount' => number('Amount', default: 5)];
+            }, 'Apply');
+        };
+        $form = $this->form($this->get($tool));
+
+        $this->post($tool, ['amount' => '', '_click' => 'apply'] + $form);
+        self::assertSame(['amount' => null], $this->got);
+    }
+
+    public function testOneFormIsSentAndTheOtherKeepsWhatItSentLast(): void
+    {
+        $tool = function (): void {
+            $this->got['a'] = null;
+            form(function (): void {
+                $this->got['a'] = text('A');
+            }, 'Send A');
+            form(function (): void {
+                $this->got['b'] = text('B');
+            }, 'Send B');
+        };
+        $form = $this->form($this->get($tool));
+
+        $response = $this->post($tool, ['a' => 'typed', 'b' => 'sent', '_click' => 'send-b'] + $form);
+
+        self::assertSame(['a' => '', 'b' => 'sent'], $this->got);
+        self::assertSame('typed', $this->shown($response, 'a'));
+    }
+
+    public function testAFieldThatLeftTheFormTakesWhatTheBrowserSent(): void
+    {
+        $inside = true;
+        $tool = function () use (&$inside): void {
+            if ($inside) {
+                form(function (): void {
+                    $this->got = ['customer' => text('Customer')];
+                }, 'Apply');
+            } else {
+                $this->got = ['customer' => text('Customer')];
+            }
+        };
+        $form = $this->form($this->get($tool));
+
+        // The page the browser shows still has the form. The tool draws the field without it now.
+        $inside = false;
+        $this->post($tool, ['customer' => 'Ava'] + $form);
+
+        self::assertSame(['customer' => 'Ava'], $this->got);
+    }
+
+    public function testAFieldThatMovedIntoTheFormThatWasSentTakesWhatWasSent(): void
+    {
+        $first = true;
+        $tool = function () use (&$first): void {
+            form(function () use ($first): void {
+                if ($first) {
+                    $this->got = ['customer' => text('Customer')];
+                }
+            }, 'Old');
+            form(function () use ($first): void {
+                if (!$first) {
+                    $this->got = ['customer' => text('Customer')];
+                }
+            }, 'New');
+        };
+        $form = $this->form($this->get($tool));
+
+        $first = false;
+        $this->post($tool, ['customer' => 'Ava', '_click' => 'new'] + $form);
+
+        self::assertSame(['customer' => 'Ava'], $this->got);
+    }
+
+    public function testAPressWhoseContentCallsRerunIsLogged(): void
+    {
+        $again = false;
+        $tool = static function () use (&$again): void {
+            form(static function () use (&$again): void {
+                text('Customer');
+                if ($again) {
+                    rerun();
+                }
+            }, 'Apply');
+        };
+        $form = $this->form($this->get($tool));
+
+        $again = true;
+        $response = $this->post($tool, ['_click' => 'apply'] + $form);
+
+        self::assertSame(303, $response->status);
+        self::assertCount(1, $this->logged);
+        self::assertSame('Apply', $this->logged[0]['action']);
+    }
+
+    /**
+     * @return iterable<string,array{string}>
+     */
+    public static function madeUpSent(): iterable
+    {
+        yield 'no JSON' => ['{"v":'];
+        yield 'a list for the values' => ['{"v":["x"],"s":[]}'];
+        yield 'a name of the library' => ['{"v":{"_click":"elsewhere","_sel":"1"},"s":[]}'];
+        yield 'a value that is no text' => ['{"v":{"customer":{"a":"b"}},"s":[]}'];
+        yield 'too deep' => ['{"v":{"customer":[["x"]]},"s":[]}'];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('madeUpSent')]
+    public function testWhatAFormCarriesCannotPressAButtonOrBreakAnInput(string $json): void
+    {
+        $tool = function (): void {
+            $this->pressed = button('Elsewhere');
+            form(function (): void {
+                $this->got = ['customer' => text('Customer')];
+            }, 'Apply');
+        };
+        $form = $this->form($this->get($tool));
+
+        $response = $this->post($tool, ['customer' => 'Ava', '_sent' => ['apply' => $json]] + $form);
+
+        self::assertSame(200, $response->status);
+        self::assertFalse($this->pressed);
+        // A hidden field that says nothing useful puts nothing back: the field is what the browser sent.
+        self::assertSame(['customer' => 'Ava'], $this->got);
+    }
+
+    public function testAFormCarriesEveryValueWhole(): void
+    {
+        $long = str_repeat('x', 20000);
+        $tool = function (): void {
+            text('Outside');
+            form(function (): void {
+                $this->got = ['note' => textarea('Note')];
+            }, 'Apply');
+        };
+        $form = $this->form($this->get($tool));
+        $sent = $this->post($tool, ['note' => $long, '_click' => 'apply'] + $form);
+
+        // Longer than the session keeps: the form carries it all the same.
+        $this->post($tool, ['note' => 'draft', 'outside' => 'x'] + $this->form($sent));
+        self::assertSame(['note' => $long], $this->got);
+    }
 }

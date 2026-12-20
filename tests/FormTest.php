@@ -721,7 +721,8 @@ final class FormTest extends ToolTestCase
     private static function roomFor16MiB(): void
     {
         $limit = ini_get('memory_limit');
-        if ($limit !== '-1' && $limit !== false) {
+        $bytes = $limit === false ? -1 : (int) ini_parse_quantity($limit);
+        if ($bytes !== -1 && $bytes < 512 * 1048576) {
             ini_set('memory_limit', '512M');
         }
     }

@@ -10,3 +10,6 @@ form(function () use (&$customer): void {
 }, 'Search');
 
 info('Searching for "' . $customer . '".');
+
+// For the test only: how often the tool ran in this test process.
+$GLOBALS['search_runs'] = ($GLOBALS['search_runs'] ?? 0) + 1;

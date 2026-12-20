@@ -1,0 +1,425 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Runio\ScriptUi\Tests;
+
+use Runio\ScriptUi\Http\Response;
+use Runio\ScriptUi\Tests\Support\ToolTestCase;
+
+use function Runio\ScriptUi\button;
+use function Runio\ScriptUi\checkbox;
+use function Runio\ScriptUi\columns;
+use function Runio\ScriptUi\date_input;
+use function Runio\ScriptUi\download;
+use function Runio\ScriptUi\expander;
+use function Runio\ScriptUi\field_error;
+use function Runio\ScriptUi\file_input;
+use function Runio\ScriptUi\form;
+use function Runio\ScriptUi\multiselect;
+use function Runio\ScriptUi\note;
+use function Runio\ScriptUi\number;
+use function Runio\ScriptUi\radio;
+use function Runio\ScriptUi\refresh;
+use function Runio\ScriptUi\rerun;
+use function Runio\ScriptUi\select;
+use function Runio\ScriptUi\stop;
+use function Runio\ScriptUi\success;
+use function Runio\ScriptUi\table;
+use function Runio\ScriptUi\tabs;
+use function Runio\ScriptUi\text;
+use function Runio\ScriptUi\textarea;
+use function Runio\ScriptUi\valid;
+
+/**
+ * form() holds several inputs that are sent together. A change inside it
+ * starts no run, and the script goes on with what the form sent when its
+ * button was last pressed.
+ */
+final class FormTest extends ToolTestCase
+{
+    private const BOX = '//div[contains(@class,"sui-form")]';
+
+    /** @var array<string,mixed> what the inputs of the tool returned in the last run */
+    private array $got = [];
+
+    private ?bool $pressed = null;
+
+    /** A tool with one input outside a form, and three inside it. */
+    private function tool(): \Closure
+    {
+        return function (): void {
+            $this->got = ['outside' => text('Outside')];
+            $this->pressed = form(function (): void {
+                $this->got['customer'] = text('Customer');
+                $this->got['status'] = select('Status', ['any', 'paid', 'shipped']);
+                $this->got['urgent'] = checkbox('Urgent');
+            }, 'Show orders');
+        };
+    }
+
+    /** The value that the page shows in a text field. */
+    private function shown(Response $response, string $key): ?string
+    {
+        return $this->attr($response, '//input[@name="' . $key . '"]', 'value');
+    }
+
+    public function testAFormDrawsItsInputsAndOneButton(): void
+    {
+        $response = $this->get($this->tool());
+
+        self::assertSame(200, $response->status);
+        self::assertFalse($this->pressed, 'a page view presses nothing');
+        self::assertSame(['outside' => '', 'customer' => '', 'status' => 'any', 'urgent' => false], $this->got);
+
+        self::assertSame(1, $this->hits($response, self::BOX . '[@data-sui-form="show-orders"]//input[@name="customer"]'));
+        self::assertSame(0, $this->hits($response, self::BOX . '//input[@name="outside"]'), 'only what the content draws is inside');
+        self::assertSame(['Show orders'], $this->texts($response, self::BOX . '//button[@name="_click"][@value="show-orders"]'));
+        self::assertSame('b-show-orders', $this->attr($response, self::BOX, 'aria-labelledby'), 'the box is named by its button');
+    }
+
+    public function testThePressSendsEveryInputTogether(): void
+    {
+        $tool = $this->tool();
+        $form = $this->form($this->get($tool));
+
+        $this->post($tool, ['customer' => 'Ava', 'status' => 'paid', 'urgent' => '1', '_click' => 'show-orders'] + $form);
+
+        self::assertTrue($this->pressed);
+        self::assertSame(['outside' => '', 'customer' => 'Ava', 'status' => 'paid', 'urgent' => true], $this->got);
+    }
+
+    public function testAChangeThatWasNotSentDoesNotReachTheScript(): void
+    {
+        $tool = $this->tool();
+        $form = $this->form($this->get($tool));
+
+        // The user typed into the form, then changed the field outside it: that runs the tool.
+        $response = $this->post($tool, ['customer' => 'Ava', 'status' => 'paid', 'urgent' => '1', 'outside' => 'x'] + $form);
+
+        self::assertFalse($this->pressed);
+        self::assertSame(['outside' => 'x', 'customer' => '', 'status' => 'any', 'urgent' => false], $this->got, 'the script still has what the form sent last: here nothing yet');
+
+        // What the user typed is not lost: the page shows it, and the next press sends it.
+        self::assertSame('Ava', $this->shown($response, 'customer'));
+        self::assertSame('paid', $this->attr($response, '//select[@name="status"]/option[@selected]', 'value'));
+        self::assertSame(1, $this->hits($response, '//input[@name="urgent"][@checked]'));
+
+        $this->post($tool, ['_click' => 'show-orders'] + $this->form($response));
+        self::assertTrue($this->pressed);
+        self::assertSame(['outside' => 'x', 'customer' => 'Ava', 'status' => 'paid', 'urgent' => true], $this->got);
+    }
+
+    public function testWhatWasSentStaysUntilTheNextPress(): void
+    {
+        $tool = $this->tool();
+        $form = $this->form($this->get($tool));
+        $sent = $this->post($tool, ['customer' => 'Ava', 'status' => 'paid', 'urgent' => '1', '_click' => 'show-orders'] + $form);
+
+        // A box that is unticked and not sent: the tick that was sent counts.
+        $draft = $this->form($sent);
+        unset($draft['urgent']);
+        $response = $this->post($tool, ['customer' => 'Ben', 'status' => 'shipped', 'outside' => 'y'] + $draft);
+
+        self::assertFalse($this->pressed);
+        self::assertSame(['outside' => 'y', 'customer' => 'Ava', 'status' => 'paid', 'urgent' => true], $this->got);
+        self::assertSame('Ben', $this->shown($response, 'customer'), 'the page shows what the user changed');
+        self::assertSame(0, $this->hits($response, '//input[@name="urgent"][@checked]'));
+
+        // A page view starts from what was sent. What was only typed is gone with a reload.
+        $again = $this->get($tool);
+        self::assertSame(['outside' => 'y', 'customer' => 'Ava', 'status' => 'paid', 'urgent' => true], $this->got);
+        self::assertSame('Ava', $this->shown($again, 'customer'));
+    }
+
+    public function testEveryKindOfInputWaitsForThePress(): void
+    {
+        $tool = function (): void {
+            text('Outside');
+            $this->pressed = form(function (): void {
+                $this->got = [
+                    'note' => textarea('Note'),
+                    'amount' => number('Amount', default: 5, min: 0),
+                    'from' => date_input('From'),
+                    'size' => radio('Size', ['S', 'M', 'L']),
+                    'tags' => multiselect('Tags', ['red', 'green', 'blue'], default: ['red']),
+                ];
+            }, 'Apply');
+        };
+        $form = $this->form($this->get($tool));
+        $unsent = ['note' => "one\r\ntwo", 'amount' => '-3', 'from' => '2026-12-24', 'size' => 'L', 'tags' => ['blue'], 'outside' => 'x'];
+
+        $response = $this->post($tool, $unsent + $form);
+
+        self::assertSame(['note' => '', 'amount' => 5, 'from' => null, 'size' => 'S', 'tags' => ['red']], $this->got);
+        self::assertSame("one\ntwo", trim($this->texts($response, '//textarea[@name="note"]')[0] ?? ''));
+        // What is shown has passed the checks of its input: the number is kept at its least.
+        self::assertSame('0', $this->shown($response, 'amount'));
+        self::assertSame('2026-12-24', $this->shown($response, 'from'));
+        self::assertSame(1, $this->hits($response, '//input[@name="size"][@value="L"][@checked]'));
+        self::assertSame('blue', $this->attr($response, '//input[@name="tags[]"][@checked]', 'value'));
+        self::assertSame(1, $this->hits($response, '//input[@name="tags[]"][@checked]'));
+
+        $this->post($tool, ['_click' => 'apply'] + $this->form($response));
+        self::assertTrue($this->pressed);
+        self::assertSame(['note' => "one\ntwo", 'amount' => 0, 'from' => '2026-12-24', 'size' => 'L', 'tags' => ['blue']], $this->got);
+    }
+
+    public function testNothingTickedIsSentAsNothingTicked(): void
+    {
+        $tool = function (): void {
+            form(function (): void {
+                $this->got = ['tags' => multiselect('Tags', ['red', 'green'], default: ['red']), 'urgent' => checkbox('Urgent', default: true)];
+            }, 'Apply');
+        };
+        $form = $this->form($this->get($tool));
+        unset($form['tags'], $form['urgent']);
+
+        $this->post($tool, ['_click' => 'apply'] + $form);
+        self::assertSame(['tags' => [], 'urgent' => false], $this->got);
+
+        // And it stays so on the next page view.
+        $this->get($tool);
+        self::assertSame(['tags' => [], 'urgent' => false], $this->got);
+    }
+
+    public function testAChangeInsideAFormDoesNotSendATableBackToItsFirstPage(): void
+    {
+        $rows = array_map(static fn (int $id): array => ['id' => $id], range(1, 30));
+        $tool = function () use ($rows): void {
+            form(function (): void {
+                $this->got = ['customer' => text('Customer')];
+            }, 'Apply');
+            // What the form sent decides which rows there are.
+            table($this->got['customer'] === '' ? $rows : array_reverse($rows), pageSize: 10);
+        };
+        $first = $this->get($tool);
+        $second = $this->post($tool, ['_click' => 'table:page:2'] + $this->form($first));
+        self::assertSame(['11'], array_slice($this->texts($second, '//table//tbody//td'), 0, 1));
+
+        // Typed into the form, and the page of the table turned: still the next page, not the first.
+        $third = $this->post($tool, ['customer' => 'Ava', '_click' => 'table:page:3'] + $this->form($second));
+        self::assertSame(['21'], array_slice($this->texts($third, '//table//tbody//td'), 0, 1));
+
+        // A press that changes what the form holds is a change: the table starts again.
+        $pressed = $this->post($tool, ['_click' => 'apply'] + $this->form($third));
+        self::assertSame(['customer' => 'Ava'], $this->got);
+        self::assertSame(['30'], array_slice($this->texts($pressed, '//table//tbody//td'), 0, 1));
+    }
+
+    public function testAPressIsLoggedLikeAButton(): void
+    {
+        $tool = $this->tool();
+        $form = $this->form($this->get($tool));
+        $this->post($tool, ['customer' => 'Ava', 'outside' => 'x'] + $form);
+        self::assertSame([], $this->logged, 'a change is no action');
+
+        $this->post($tool, ['customer' => 'Ava', '_click' => 'show-orders'] + $form);
+
+        self::assertCount(1, $this->logged);
+        self::assertSame('Show orders', $this->logged[0]['action']);
+        self::assertSame('show-orders', $this->logged[0]['key']);
+        self::assertSame(['outside' => '', 'customer' => 'Ava', 'status' => 'any', 'urgent' => false], $this->logged[0]['inputs']);
+    }
+
+    public function testARunThatThePageStartsByItselfPressesNothing(): void
+    {
+        $tool = $this->tool();
+        $form = $this->form($this->get($tool));
+
+        $response = $this->post($tool, ['customer' => 'Ava', '_click' => 'show-orders'] + $form, ['X-Script-Ui' => 'refresh']);
+
+        self::assertFalse($this->pressed);
+        self::assertSame('', $this->got['customer']);
+        self::assertSame('Ava', $this->shown($response, 'customer'), 'what the user typed stays in sight');
+    }
+
+    public function testALinkFillsInAFieldOfAForm(): void
+    {
+        $this->get($this->tool(), [], ['customer' => 'Ava']);
+
+        self::assertFalse($this->pressed);
+        self::assertSame('Ava', $this->got['customer']);
+    }
+
+    public function testWhatIsWrongAfterThePressIsMarked(): void
+    {
+        $tool = function (): void {
+            if (form(function (): void {
+                $this->got = ['email' => text('Email')];
+            }, 'Save') && !str_contains($this->got['email'], '@')) {
+                field_error('Email', 'Enter an email address.');
+            }
+            $this->got['valid'] = valid();
+        };
+        $form = $this->form($this->get($tool));
+
+        $response = $this->post($tool, ['email' => 'ava', '_click' => 'save'] + $form);
+
+        self::assertFalse($this->got['valid']);
+        self::assertSame(['Enter an email address.'], array_map(static fn (string $text): string => trim(substr($text, strpos($text, ' ') ?: 0)), $this->texts($response, '//p[@id="e-email"]')));
+        self::assertNotNull($this->attr($response, '//input[@name="email"]', 'data-sui-focus'));
+    }
+
+    public function testTwoFormsWithTheSameButtonNeedKeys(): void
+    {
+        $response = $this->get(static function (): void {
+            form(static fn () => text('A'), 'Save');
+            form(static fn () => text('B'), 'Save');
+        });
+
+        self::assertSame(500, $response->status);
+        self::assertStringContainsString('called "Save"', html_entity_decode($response->body, ENT_QUOTES));
+
+        $this->got = [];
+        $tool = function (): void {
+            $this->got['a'] = form(static fn () => text('A'), 'Save', key: 'first');
+            $this->got['b'] = form(static fn () => text('B'), 'Save', key: 'second');
+        };
+        $form = $this->form($this->get($tool));
+        $this->post($tool, ['_click' => 'second'] + $form);
+        self::assertSame(['a' => false, 'b' => true], $this->got);
+    }
+
+    public function testAFormInAPartAndPartsInAForm(): void
+    {
+        $tool = function (): void {
+            expander('Filters', function (): void {
+                $this->pressed = form(function (): void {
+                    columns(
+                        function (): void {
+                            $this->got['from'] = text('From');
+                        },
+                        function (): void {
+                            $this->got['to'] = text('To');
+                        },
+                    );
+                    tabs(['More' => function (): void {
+                        $this->got['more'] = text('More');
+                    }]);
+                }, 'Apply');
+            });
+        };
+        $form = $this->form($this->get($tool));
+
+        $this->post($tool, ['from' => '1', 'to' => '2', 'more' => '3'] + $form);
+        self::assertSame(['from' => '', 'to' => '', 'more' => ''], $this->got);
+
+        $this->post($tool, ['from' => '1', 'to' => '2', 'more' => '3', '_click' => 'apply'] + $form);
+        self::assertTrue($this->pressed);
+        self::assertSame(['from' => '1', 'to' => '2', 'more' => '3'], $this->got);
+    }
+
+    public function testStopEndsTheContentAndTheButtonIsStillThere(): void
+    {
+        $response = $this->get(static function (): void {
+            form(static function (): void {
+                text('First');
+                stop();
+            }, 'Apply');
+            note('after');
+        });
+
+        self::assertSame(200, $response->status);
+        self::assertSame(1, $this->hits($response, self::BOX . '//button[@value="apply"]'));
+        self::assertSame(['after'], $this->texts($response, '//p[contains(@class,"sui-note")]'));
+    }
+
+    public function testRerunAfterAPressKeepsWhatWasSent(): void
+    {
+        $tool = function (): void {
+            if (form(function (): void {
+                $this->got = ['customer' => text('Customer')];
+            }, 'Save')) {
+                success('Saved.');
+                rerun();
+            }
+        };
+        $form = $this->form($this->get($tool));
+
+        $this->post($tool, ['customer' => 'Ava', '_click' => 'save'] + $form);
+        $this->get($tool);
+
+        self::assertSame(['customer' => 'Ava'], $this->got);
+    }
+
+    public function testRerunFromElsewhereKeepsNoUnsentChange(): void
+    {
+        $tool = function (): void {
+            if (button('Elsewhere')) {
+                rerun();
+            }
+            form(function (): void {
+                $this->got = ['customer' => text('Customer'), 'urgent' => checkbox('Urgent')];
+            }, 'Save');
+        };
+        $form = $this->form($this->get($tool));
+        $this->post($tool, ['customer' => 'Ava', 'urgent' => '1', '_click' => 'save'] + $form);
+
+        // Changed in the form, not sent, and another button calls rerun() above the form.
+        $draft = $this->form($this->get($tool));
+        unset($draft['urgent']);
+        $this->post($tool, ['customer' => 'Ben', '_click' => 'elsewhere'] + $draft);
+        $this->get($tool);
+
+        self::assertSame(['customer' => 'Ava', 'urgent' => true], $this->got);
+    }
+
+    /**
+     * @return iterable<string,array{\Closure():mixed, string}>
+     */
+    public static function notInAForm(): iterable
+    {
+        yield 'a button' => [static fn () => button('Go'), 'button()'];
+        yield 'a download' => [static fn () => download('Get', 'text', 'a.txt'), 'download()'];
+        yield 'a table' => [static fn () => table([['id' => 1]]), 'table()'];
+        yield 'a file field' => [static fn () => file_input('File'), 'file_input()'];
+        yield 'a refresh' => [static fn () => refresh(5), 'refresh()'];
+        yield 'a form' => [static fn () => form(static fn () => text('Inner'), 'Inner'), 'form()'];
+    }
+
+    /**
+     * @param \Closure():mixed $inside
+     */
+    #[\PHPUnit\Framework\Attributes\DataProvider('notInAForm')]
+    public function testWhatAFormCannotHold(\Closure $inside, string $function): void
+    {
+        $response = $this->get(static function () use ($inside): void {
+            form($inside, 'Apply');
+        });
+
+        self::assertSame(500, $response->status);
+        self::assertStringContainsString($function . ' cannot stand inside form()', html_entity_decode($response->body, ENT_QUOTES));
+    }
+
+    public function testTheContentIsAFunctionAndTheButtonHasALabel(): void
+    {
+        $byName = $this->get(static function (): void {
+            form('phpinfo', 'Apply');
+        });
+        self::assertSame(500, $byName->status);
+        self::assertStringContainsString('A name in quotes is not run', html_entity_decode($byName->body, ENT_QUOTES));
+
+        $noLabel = $this->get(static function (): void {
+            form(static fn () => text('A'), ' ');
+        });
+        self::assertSame(500, $noLabel->status);
+        self::assertStringContainsString('form() needs the label of its button', html_entity_decode($noLabel->body, ENT_QUOTES));
+    }
+
+    public function testAButtonAfterTheFormWorksAsBefore(): void
+    {
+        $tool = function (): void {
+            form(function (): void {
+                $this->got = ['customer' => text('Customer')];
+            }, 'Apply');
+            $this->pressed = button('Export');
+        };
+        $form = $this->form($this->get($tool));
+
+        $this->post($tool, ['customer' => 'Ava', '_click' => 'export'] + $form);
+
+        self::assertTrue($this->pressed);
+        self::assertSame(['customer' => ''], $this->got, 'another button sends nothing of the form');
+    }
+}

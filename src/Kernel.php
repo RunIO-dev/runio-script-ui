@@ -23,6 +23,10 @@ final class Kernel
     /** A session remembers the inputs of this many tools. Beyond that the one that was used longest ago is forgotten. */
     private const MAX_STATES = 50;
 
+    /** What one form may carry of what it sent last, and how many forms a page may hold. See unsent(). */
+    private const MAX_SENT_BYTES = 1048576;
+    private const MAX_FORMS = 50;
+
     /** A message that waits in the session for the reloaded page is cut to this length. */
     private const MAX_MESSAGE_BYTES = 4096;
 
@@ -652,11 +656,15 @@ final class Kernel
 
         $uploads = new Uploads($this->folder, $this->session, $stateKey, $isPost && !$refreshing ? $request->files : []);
 
+        $drafts = [];
         if ($isPost) {
             $in = $request->post;
             if ($refreshing) {
                 unset($in['_click']);
             }
+            // A form that was not sent goes on with what it sent last. What the
+            // user changed in it since is only shown. See unsent().
+            [$in, $drafts] = self::unsent($in);
             $linked = [];
             $carried = [];
             // A file that arrives or is taken away is a changed input too: a table
@@ -689,7 +697,90 @@ final class Kernel
             $this->secret(),
             $uploads,
             $refreshing,
+            $drafts,
         );
+    }
+
+    /**
+     * Puts back what each form on the page sent when its button was last
+     * pressed, in place of what the user changed in it since. Every form carries
+     * that in a hidden field of its own: "_sent[form key]", a JSON object with the
+     * value of each field ("v", null for one that sends nothing) and the tick
+     * fields that were on the page ("s"). The form whose button was pressed in
+     * this run is left as it was sent.
+     *
+     * What the hidden field says is trusted no more than any other field: every
+     * input reads it again with its own checks. It can only name plain fields,
+     * as a link can, so it never presses a button or ticks a row of a table.
+     *
+     * @param array<array-key,mixed> $form what the browser sent
+     *
+     * @return array{array<array-key,mixed>, array<array-key,mixed>} what the tool reads, and what the user
+     *                                                               changed in the forms that were not sent:
+     *                                                               the value by the name of each field, and
+     *                                                               "_seen" as the browser sent it
+     */
+    private static function unsent(array $form): array
+    {
+        $sent = $form['_sent'] ?? null;
+        unset($form['_sent']);
+        if (!is_array($sent)) {
+            return [$form, []];
+        }
+
+        $click = is_string($form['_click'] ?? null) ? $form['_click'] : '';
+        $seen = array_values(array_filter(is_array($form['_seen'] ?? null) ? $form['_seen'] : [], is_string(...)));
+        $drafts = [];
+        $forms = 0;
+
+        foreach ($sent as $key => $json) {
+            $key = (string) $key;
+            if ($key === $click || !is_string($json) || strlen($json) > self::MAX_SENT_BYTES || ++$forms > self::MAX_FORMS) {
+                continue;
+            }
+            $kept = json_decode($json, true, 4);
+            if (!is_array($kept) || !is_array($kept['v'] ?? null)) {
+                continue;
+            }
+            $ticks = array_values(array_filter(is_array($kept['s'] ?? null) ? $kept['s'] : [], is_string(...)));
+
+            foreach ($kept['v'] as $name => $value) {
+                $name = (string) $name;
+                if ($name === '' || $name[0] === '_' || !Keys::isValid($name) || !self::fitsAField($value)) {
+                    continue;
+                }
+
+                $drafts[$name] = $form[$name] ?? null;
+                if ($value === null) {
+                    unset($form[$name]);
+                } else {
+                    $form[$name] = $value;
+                }
+
+                // An unticked box sends nothing. Whether it was on the page, the marker says.
+                $seen = array_values(array_diff($seen, [$name]));
+                if (in_array($name, $ticks, true)) {
+                    $seen[] = $name;
+                }
+            }
+        }
+
+        if ($drafts !== []) {
+            $drafts['_seen'] = is_array($form['_seen'] ?? null) ? $form['_seen'] : [];
+            $form['_seen'] = $seen;
+        }
+
+        return [$form, $drafts];
+    }
+
+    /** What a form may carry for one field: nothing, a text, or a plain list of texts. */
+    private static function fitsAField(mixed $value): bool
+    {
+        if ($value === null || is_string($value)) {
+            return true;
+        }
+
+        return is_array($value) && array_is_list($value) && count($value) <= 500 && array_filter($value, is_string(...)) === $value;
     }
 
     /**

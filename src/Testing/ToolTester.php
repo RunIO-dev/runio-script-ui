@@ -100,7 +100,8 @@ final class ToolTester
 
     /**
      * Changes a field and runs the tool again, as the page does when a user
-     * changes it.
+     * changes it. A field inside form() only changes on the page: press() the
+     * button of the form to send it. Until then value() gives what the page shows.
      *
      * A list, a group of round buttons: the text of the option. A group of tick
      * boxes: a list of the texts of the options that are ticked, and no others.
@@ -151,6 +152,11 @@ final class ToolTester
             } else {
                 $field->setAttribute('value', $value instanceof \DateTimeInterface && $type === 'date' ? $value->format('Y-m-d') : self::plain($label, $value));
             }
+        }
+
+        // A field of a form() is sent with the button of the form.
+        if ($this->nodes('ancestor::*[@data-sui-form]', $field) !== []) {
+            return $this;
         }
 
         return $this->submit();
